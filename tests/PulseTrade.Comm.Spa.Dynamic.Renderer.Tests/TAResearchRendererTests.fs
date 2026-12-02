@@ -1061,10 +1061,24 @@ let tests =
             let times = [| "2026-06-18T00:00:00Z"; "2026-06-18T08:00:00Z" |]
             for main in [ false; true ] do
                 let clipped = RendererModel.tradingSessionAxisGrid main 30.0 SduiDisplayTimeZone.Utc times (Array.create 2 (Some "20260618"))
-                Expect.isEmpty (clipped |> Array.filter (fun tick -> tick.IsMajor || tick.IsSessionStart)) "First visible bar is not the session opening."
+                Expect.equal (clipped |> Array.filter _.IsMajor |> Array.map _.Label) [| "20260618" |] "A clipped view retains its authoritative date context."
+                Expect.isEmpty (clipped |> Array.filter _.IsSessionStart) "First visible bar is not the session opening."
                 let missing = RendererModel.tradingSessionAxisGrid main 30.0 SduiDisplayTimeZone.Utc [| "2026-06-17T22:00:00Z"; "invalid" |] [| None; Some "invalid" |]
                 Expect.isEmpty missing "Neither an invalid date nor a missing authoritative date can create a boundary."
                 Expect.isEmpty (RendererModel.tradingSessionAxisGrid main 1.0 SduiDisplayTimeZone.Utc [||] [||]) "Empty axes stay empty."
+
+        testCase "sparse observations retain trading dates without inventing ET opening points" <| fun _ ->
+            let times = [| "2026-06-17T22:07:00Z"; "2026-06-18T17:30:00Z"; "2026-06-18T22:11:00Z"; "2026-06-19T01:23:00Z" |]
+            let dates = [| Some "20260618"; Some "20260618"; Some "20260619"; Some "20260619" |]
+            for main in [ false; true ] do
+                for scale in [ 1.0; 5.0; 30.0; 60.0 ] do
+                    for zone in [ SduiDisplayTimeZone.Utc; SduiDisplayTimeZone.FixedUtcPlus8; SduiDisplayTimeZone.AmericaNewYork ] do
+                        let ticks = RendererModel.tradingSessionAxisGrid main scale zone times dates
+                        let days = ticks |> Array.filter _.IsMajor
+                        Expect.equal (days |> Array.map _.Label) [| "20260618"; "20260619" |] "Missing 18:00 must not erase a trading date."
+                        Expect.equal (days |> Array.map _.CanonicalUtc) [| times[0]; times[2] |] "Date labels anchor to actual observed points."
+                        Expect.isEmpty (ticks |> Array.filter _.IsSessionStart) "No synthetic opening timestamp or yellow opening hour."
+            Expect.isEmpty (RendererModel.tradingSessionAxisGrid true 1.0 SduiDisplayTimeZone.Utc [| "invalid" |] [| Some "20260618" |]) "An invalid instant cannot supply a date anchor."
 
         testCase "DYN-T-764 tick identity and positions survive display-zone changes" <| fun _ ->
             let times = [| "2026-06-17T22:00:00Z"; "2026-06-17T22:30:00Z"; "2026-06-18T00:00:00Z"; "2026-06-18T22:00:00Z" |]

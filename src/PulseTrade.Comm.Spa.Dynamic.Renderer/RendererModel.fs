@@ -4547,7 +4547,7 @@ module RendererModel =
             let add label isMajor isSessionStart =
                 ticks.Add { Position = position; CanonicalUtc = canonical; Label = label; IsMajor = isMajor; IsSessionStart = isSessionStart }
             let tradingDay =
-                if index >= tradingDates.Length then None
+                if index >= tradingDates.Length || (TaDisplayTimeFormatter.tryParseCanonicalUtc canonical |> Option.isNone) then None
                 else
                     tradingDates[index]
                     |> Option.bind (fun date ->
@@ -4562,10 +4562,12 @@ module RendererModel =
                     |> Option.exists (fun local -> local.ClockText.StartsWith "18:00:00"))
             match tradingDay with
             | Some date ->
+                let changedDay = previousTradingDay |> Option.forall (fun previous -> previous.Date <> date.Date)
                 let changedMonth = previousTradingDay |> Option.forall (fun previous -> previous.Year <> date.Year || previous.Month <> date.Month)
-                // A clipped viewport may begin halfway through a session. Its first bar
-                // is not a trading-day boundary and must not acquire a yellow opening hour.
-                if (monthly && changedMonth) || (not monthly && sessionStart) then
+                // Show the authoritative date at the first visible observation and on
+                // day changes, even when a sparse source has no ET 18:00 observation.
+                // Only an actual opening observation receives the yellow opening hour.
+                if (monthly && changedMonth) || (not monthly && changedDay) then
                     add (date.ToString("yyyyMMdd")) true sessionStart
                 if monthly && (changedMonth || (previousTradingDay |> Option.forall (fun previous -> weekOfMonth previous <> weekOfMonth date))) then
                     add ("w" + string (weekOfMonth date)) false false
