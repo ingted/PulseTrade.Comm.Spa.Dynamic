@@ -866,6 +866,21 @@ let tests =
             Expect.isNone (RendererModel.priceYAxisTickSize "ES" (None,None) dmi) "DMI values are not prices."
             Expect.sequenceEqual (RendererModel.yAxisTickValues 5 0.0 100.0) [|100.0;75.0;50.0;25.0;0.0|] "Legacy non-price ticks are unchanged."
 
+        testCase "shared plot dates follow the visible 1K authority between native 60K points" <| fun _ ->
+            let trace:TaTraceSpec={TraceId="base";Kind=TaTraceKind.Line;DataRef="base";Label="Test";Color="";Width=1.;Visible=true;CandleDataRefs=None;Options=Map.empty}
+            let row:TaRowSpec={RowId="base";Kind=TaRowKind.Sma;DataRef="base";HeightWeight=1.;Visible=true;Options=Map.empty;Traces=[|trace|]}
+            let coarse={row with RowId="60k";DataRef="coarse";Traces=[|{trace with TraceId="coarse";DataRef="coarse"}|]}
+            let document:TaWorkspaceDocument={WorkspaceId="shared-date-test";Title="Test";RowsRef="rows";StatusRef="status";SharedTimeAxis=true;TemporalAxisRefs=[||];BaseRowId=Some row.RowId;Rows=[|row;coarse|];EditorSchemas=[||];AllowedActions=[||];DefaultView=Map.empty}
+            let times=[|"2026-07-09T03:34:00Z";"2026-07-09T03:35:00Z";"2026-07-09T03:36:00Z"|]
+            let points=times |> Array.map(fun t -> SduiValue.Object(Map ["t",SduiValue.Text t;"v",SduiValue.Number 1.;"tradingDate",SduiValue.Number 20260709.])) |> SduiValue.Array
+            let prepared=Map ["base",points] |> RendererModel.prepareData
+            let dates=RendererModel.mainTradingDatesForTimelinePrepared (Some document) coarse times prepared
+            Expect.equal dates (Array.create 3 (Some "20260709")) "The coarse row need not contain an exact native event in this narrow window"
+            let _,ticks,_=RendererModel.mainTradingTimeAxisGrid 1200. 60. SduiDisplayTimeZone.FixedUtcPlus8 times dates
+            Expect.equal (ticks |> Array.filter _.IsMajor |> Array.map _.Label) [|"20260709"|] "Date context remains visible beside minute labels"
+            Expect.equal (RendererModel.mainTradingDatesForTimelinePrepared (Some document) coarse [|"2026-07-09T03:34:00.0000001Z"|] prepared) [|None|] "No invented observation dates"
+            Expect.equal (RendererModel.mainTradingDatesForTimelinePrepared (Some {document with SharedTimeAxis=false}) coarse times prepared) (Array.create 3 None) "Independent plots retain their own calendar authority"
+
         testCase "DYN-T-765 main zoom reveals four-hour labels instead of keeping only eight-hour candidates" <| fun _ ->
             let start = DateTime(2026,10,19,0,0,0,DateTimeKind.Utc)
             let times = Array.init 375 (fun index -> start.AddMinutes(float (index * 30)).ToString("yyyy-MM-ddTHH:mm:ssZ"))

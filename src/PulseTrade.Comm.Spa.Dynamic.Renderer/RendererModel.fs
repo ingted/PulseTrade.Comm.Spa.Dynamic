@@ -2285,6 +2285,11 @@ module RendererModel =
             |> Map.ofArray
         timeline |> Array.map (tryUtcTimestamp >> Option.bind (fun key -> Map.tryFind key datesByTime))
 
+    let mainTradingDatesForTimelinePrepared (document: TaWorkspaceDocument option) row timeline prepared =
+        match document with
+        | Some shared when shared.SharedTimeAxis -> referenceTradingDatesForTimelinePrepared shared timeline prepared
+        | _ -> tradingDatesForRowTimelinePrepared row timeline prepared
+
     let queryViewportSelection latestGeneration intentGeneration (query: TaQueryChange) (document: TaWorkspaceDocument) data =
         if intentGeneration <> latestGeneration then
             TaQueryViewportSelection.Stale

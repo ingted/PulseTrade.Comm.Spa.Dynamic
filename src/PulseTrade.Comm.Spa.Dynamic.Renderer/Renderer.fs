@@ -879,14 +879,14 @@ module TaWorkspaceRenderer =
         renderTradingTimeAxisWithPalette palette displayTime scale "trading-date" false "ta-overview-time-axis" "" (View.Const 82)
             (fun _ zone -> 0, makeTicks zone, [||])
 
-    let mainTradingTimeAxisWithPalette palette displayTime row (dataView: View<TaPreparedRendererData>) timestamps plotHeight =
+    let mainTradingTimeAxisWithPalette palette displayTime document row (dataView: View<TaPreparedRendererData>) timestamps plotHeight =
         dataView |> View.Map (fun prepared ->
             let scale = RendererModel.rowCalendarScalePrepared row prepared
             if scale > 60.0 then
                 // The 930K/day TA-axis design remains unchanged pending the new demo review.
                 timeAxisWithPalette palette displayTime ("ta-time-axis-" + row.RowId) row.RowId timestamps
             else
-                let dates = RendererModel.tradingDatesForRowTimelinePrepared row timestamps prepared
+                let dates = RendererModel.mainTradingDatesForTimelinePrepared document row timestamps prepared
                 renderTradingTimeAxisWithPalette palette displayTime scale "trading-date" true ("ta-time-axis-" + row.RowId) row.RowId plotHeight
                     (fun width zone -> RendererModel.mainTradingTimeAxisGrid width scale zone timestamps dates))
         |> Doc.EmbedView
@@ -2810,7 +2810,7 @@ module TaWorkspaceRenderer =
                 ]
                 yield chart
                 if showSharedTimeAxis then
-                    yield mainTradingTimeAxisWithPalette palette displayTime row dataView timestamps rowHeight.View
+                    yield mainTradingTimeAxisWithPalette palette displayTime state.Document row dataView timestamps rowHeight.View
             ]
         let children = [ rowPlot :> Doc ]
         let metadata =
