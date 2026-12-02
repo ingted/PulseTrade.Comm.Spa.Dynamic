@@ -5922,7 +5922,7 @@ let tests =
 
             Expect.sequenceEqual
                 (ticks |> Array.map _.Label)
-                [| "2024"; "03"; "06"; "09"; "12"; "2025"; "03"; "06"; "12" |]
+                [| "2024年"; "03月"; "06月"; "09月"; "12月"; "2025年"; "03月"; "06月"; "12月" |]
                 "Year and quarter lanes must retain both labels when they share one real anchor."
             Expect.sequenceEqual
                 (ticks |> Array.map _.EventTimeUtc)
@@ -5939,6 +5939,8 @@ let tests =
             Expect.isTrue
                 (ticks |> Array.forall (fun tick -> not (tick.Label.Contains(":"))))
                 "GLOBAL calendar labels must never expose HH:mm."
+            Expect.isTrue (ticks |> Array.forall (fun tick -> tick.Label.EndsWith(if tick.IsYearBoundary then "年" else "月")))
+                "A reader must never mistake a bare 06 for a price, day or observation count."
 
             let narrow =
                 [| anchor 10L "2026-02-27T14:30:00Z"
@@ -5946,7 +5948,7 @@ let tests =
                    anchor 12L "2026-03-09T14:30:00Z"
                    anchor 13L "2026-06-01T14:30:00Z" |]
             let narrowTicks = RendererModel.globalCalendarTicks 40.0 800.0 narrow
-            Expect.sequenceEqual (narrowTicks |> Array.map _.Label) [| "2026"; "03"; "06" |] "A narrow same-year domain must use only its real anchors."
+            Expect.sequenceEqual (narrowTicks |> Array.map _.Label) [| "2026年"; "03月"; "06月" |] "A narrow same-year domain must use only its real anchors."
             Expect.sequenceEqual (narrowTicks |> Array.map _.AnchorIndex) [| 0; 1; 3 |] "Repeated anchors in one quarter month must deduplicate at the first real anchor."
 
             let completeYears =
@@ -5960,10 +5962,10 @@ let tests =
                     completeTicks
                     |> Array.filter (fun tick -> tick.EventTimeUtc.StartsWith(string year, StringComparison.Ordinal))
                     |> Array.map _.Label
-                Expect.sequenceEqual labels [| string year; "03"; "06"; "09"; "12" |] "Every complete interior year must retain all four quarter labels."
+                Expect.sequenceEqual labels [| string year + "年"; "03月"; "06月"; "09月"; "12月" |] "Every complete interior year must retain all four quarter labels."
 
             let sameAnchor = ticks |> Array.filter (fun tick -> tick.AnchorIndex = 6)
-            Expect.sequenceEqual (sameAnchor |> Array.map _.Label) [| "2025"; "03" |] "Separate lanes must allow a year and March label at the same canonical anchor."
+            Expect.sequenceEqual (sameAnchor |> Array.map _.Label) [| "2025年"; "03月" |] "Separate lanes must allow a year and March label at the same canonical anchor."
             Expect.sequenceEqual (sameAnchor |> Array.map _.IsYearBoundary) [| true; false |] "Same-anchor labels must identify distinct year and quarter lanes."
             Expect.equal (sameAnchor |> Array.map _.Lane |> Array.distinct |> Array.length) 2 "Same-anchor year and quarter labels must occupy distinct dynamic lanes."
 

@@ -953,7 +953,8 @@ module TaWorkspaceRenderer =
             ] [
                 for tick in ticks do
                     let left = if anchors.Length <= 1 then 50.0 else float tick.AnchorIndex / float (anchors.Length - 1) * 100.0
-                    let transform = if left <= 0.0 then "none" elif left >= 100.0 then "translateX(-100%)" else "translateX(-50%)"
+                    let x = left * width / 100.0
+                    let transform = if x < 40.0 then "none" elif x > width - 40.0 then "translateX(-100%)" else "translateX(-50%)"
                     let kind = if tick.IsYearBoundary then "year" else "quarter"
                     let lane = string tick.Lane
                     let top = string (tick.Lane * 15 + 5) + "px"
@@ -970,7 +971,7 @@ module TaWorkspaceRenderer =
                             Attr.Create "data-global-calendar-tick-lane" lane
                             attr.style (
                                 "position:absolute; top:" + top + "; left:" + fixedText left + "%; transform:" + transform
-                                + "; max-width:40px; color:" + palette.AxisText + "; font-size:10px; line-height:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;")
+                                + "; color:" + palette.AxisText + "; font:10px Consolas,monospace; line-height:14px; white-space:nowrap;")
                         ] [ text tick.Label ]
             ] :> Doc)
         |> Doc.EmbedView

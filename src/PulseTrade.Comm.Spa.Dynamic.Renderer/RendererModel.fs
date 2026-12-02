@@ -4745,24 +4745,24 @@ module RendererModel =
                         candidates.Add
                             { AnchorIndex = index
                               EventTimeUtc = value
-                              Label = value.Substring(0, 4)
+                              Label = value.Substring(0, 4) + "年"
                               IsYearBoundary = true
                               Lane = 0 }
                     if isFirstQuarterAnchor then
                         candidates.Add
                             { AnchorIndex = index
                               EventTimeUtc = value
-                              Label = value.Substring(5, 2)
+                              Label = value.Substring(5, 2) + "月"
                               IsYearBoundary = false
                               Lane = 0 }
                 | _ -> ()
 
-        let spacing = max 24.0 minimumSpacing
         let availableWidth = max 1.0 width
         let position tick =
             if anchors.Length <= 1 then availableWidth / 2.0
             else float tick.AnchorIndex / float (anchors.Length - 1) * availableWidth
         let assignLanes startLane isYearBoundary =
+            let spacing = max (if isYearBoundary then 40.0 else 28.0) minimumSpacing
             let lastPositions = ResizeArray<float>()
             let assigned =
                 candidates
