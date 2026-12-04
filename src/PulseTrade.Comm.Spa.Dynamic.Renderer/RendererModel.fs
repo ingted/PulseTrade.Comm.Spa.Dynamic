@@ -2022,6 +2022,12 @@ module RendererModel =
                  CandleDataRefs = None
                  Options = Map.empty } |]
 
+    let remainingPlotTraces (removed: Set<string * string>) (row: TaRowSpec) =
+        effectiveTraces row
+        |> Array.filter (fun trace ->
+            trace.Visible && not (isOverlayTraceKind trace.Kind)
+            && not (Set.contains (row.RowId, trace.TraceId) removed))
+
     let rowReferenceLength (row: TaRowSpec) data =
         effectiveTraces row
         |> Array.filter (fun trace -> trace.Visible && not (isOverlayTraceKind trace.Kind))

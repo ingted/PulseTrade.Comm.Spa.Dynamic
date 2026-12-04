@@ -5902,6 +5902,23 @@ let tests =
             Expect.isTrue (RendererModel.coverageExtended TaCoverageDirection.Later initialTimeline appendedTimeline) "append must be classified as later coverage"
             Expect.isFalse (RendererModel.coverageExtended TaCoverageDirection.Later oldTimeline prependedTimeline) "opposite-direction extension must not satisfy a later intent"
 
+        testCase "removing the last plot trace removes the row while overlays do not retain an empty shell" <| fun _ ->
+            let trace id kind:TaTraceSpec={TraceId=id;Kind=kind;DataRef=id;Label=id;Color="";Width=1.;Visible=true;CandleDataRefs=None;Options=Map.empty}
+            let row traces:TaRowSpec={RowId="price";Kind=TaRowKind.Candlestick;DataRef="bars";HeightWeight=1.;Visible=true;Options=Map.empty;Traces=traces}
+            let candle=trace "bars" TaTraceKind.Candlestick
+            let sma=trace "sma13" TaTraceKind.Line
+            let overlays=[|trace "orders" TaTraceKind.Marker;trace "position" TaTraceKind.OverviewStripe|]
+            let mixed=row(Array.concat [|[|candle;sma|];overlays|])
+            let remaining removed target=RendererModel.remainingPlotTraces removed target |> Array.map _.TraceId
+            Expect.equal (remaining (Set.ofList ["price","bars"]) mixed) [|"sma13"|] "Removing a candle retains the other indicator and its controls"
+            Expect.isEmpty (remaining (Set.ofList ["price","bars";"price","sma13"]) mixed) "No marker-only row, title, editor or fallback SMA control survives"
+            Expect.isEmpty (remaining (Set.ofList ["price","bars"]) (row [|candle|])) "A single-candle row is removed completely"
+            Expect.isEmpty (remaining (Set.ofList ["price","sma13"]) (row [|sma|])) "The same rule applies to a single indicator"
+            Expect.equal (remaining (Set.ofList ["another-row","bars"]) mixed) [|"bars";"sma13"|] "Removal identity is scoped to its row"
+            Expect.equal (remaining Set.empty mixed) [|"bars";"sma13"|] "Reset Canvas restores the declared traces, independently of temporary hide state"
+            Expect.isEmpty (remaining Set.empty (row [|{candle with Visible=false}|])) "A nonvisible declaration cannot hold an empty control row open"
+            Expect.equal (remaining Set.empty (row [||])) [|"price"|] "Legacy rows without explicit trace declarations retain their existing fallback"
+
         testCase "DYN-T-690 global calendar ticks use only real anchors without time labels or overlap" <| fun _ ->
             let anchor ordinal eventTime =
                 { ObservationOrdinal = ordinal

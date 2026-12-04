@@ -6702,20 +6702,17 @@ module TaWorkspaceRenderer =
                     uiState.View
                     |> View.Map (fun ui ->
                         div [ Attr.Create "data-testid" "ta-row-toggles"; attr.style "display:flex; flex-direction:column; align-items:stretch; gap:4px; width:100%; min-width:0;" ] [
-                            for row in state.Document |> Option.map _.Rows |> Option.defaultValue [||] do
+                            for row, controllableTraces in
+                                state.Document |> Option.map _.Rows |> Option.defaultValue [||]
+                                |> Array.choose (fun row ->
+                                    let traces = RendererModel.remainingPlotTraces ui.RemovedTraces row
+                                    if Array.isEmpty traces then None else Some(row, traces)) do
                                 let hidden = not row.Visible || Set.contains row.RowId ui.HiddenRows
                                 let displayLabel = rowDisplayLabelWithEditor (editorSchemasNow ()) row
                                 let editable =
                                     match TaRowEditorBinding.tryResolve (editorSchemasNow ()) row with
                                     | Ok(Some _) -> true
                                     | _ -> false
-                                let controllableTraces =
-                                    RendererModel.effectiveTraces row
-                                    |> Array.filter (fun trace ->
-                                        trace.Visible
-                                        && trace.Kind <> TaTraceKind.Marker
-                                        && trace.Kind <> TaTraceKind.OverviewStripe
-                                        && not (Set.contains (row.RowId, trace.TraceId) ui.RemovedTraces))
                                 yield
                                     div [
                                         Attr.Create "data-testid" ("ta-row-control-line-" + row.RowId)
@@ -6882,12 +6879,7 @@ module TaWorkspaceRenderer =
                                     |> Array.filter (fun row ->
                                         row.Visible
                                         && not (Set.contains row.RowId ui.HiddenRows)
-                                        && (RendererModel.effectiveTraces row
-                                            |> Array.exists (fun trace ->
-                                                trace.Visible
-                                                && trace.Kind <> TaTraceKind.Marker
-                                                && trace.Kind <> TaTraceKind.OverviewStripe
-                                                && not (Set.contains (row.RowId, trace.TraceId) ui.RemovedTraces))))
+                                        && not (RendererModel.remainingPlotTraces ui.RemovedTraces row |> Array.isEmpty))
                                 else
                                     [||]
                             let cursorReaderCount =
