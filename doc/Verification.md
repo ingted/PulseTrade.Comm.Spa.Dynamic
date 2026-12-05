@@ -686,3 +686,29 @@ Renderer 的 grid 與左右 labels 共用 yAxisTickGeometry 輸出的 value/pixe
 - Dynamic33/33、Dynamic.Ptcs15/15、Ptcs client17/17；LiveDemo Release build成功。五包source/library-packs SHA一致；既有Dynamic/ACL/Login JS hashes等於0.3.8 closure packages且build前後不變。
 - Final local checkpoint `479414641fb885981ab7a6d626f3cd8263e193e5`；Dynamic0.1.49=`6932E3795D38317352F27DA9B945F75E7E33DBBD4F9CCD26CA1F08A5F206CB6E`、Dynamic.Ptcs0.2.8=`1EBE65E7F5AFCA328FF0FD48B36F0F37E028CD67A2D9412314AB0369A65640FA`、Client0.2.12=`9B60457F24B0E5597BAA69C71826339A3D055EAB06B95AE3B08DBBBA4E8176E6`、Spa.ACL0.2.17=`F2C948CF20A17114533CB2DE9405DBEA7332AD692585B39AF3946F51AD83A9CF`、Spa.Login0.2.16=`E437C7C7E4AF36A694358AC5EB6CE2FAA4B5CA92BF3AECE39A4E4E3BF459DBE4`；五包nuspec `repository.commit`與checkpoint相同。
 - 完整hash與操作見`log/20261107/20261107025853.ptcs_039_dependency_closure.log`。未public push、未部署、未改Renderer/Contracts/Interactive行為或既有WIP。
+
+
+### 2026-12-05 PTC OperationFix dependency closure (revision intent)
+
+PTC OperationFix requires SPA 0.3.12. The canonical Dynamic producer here retains the existing 0.3.11 alignment WIP and synchronizes the five direct producer packages plus their active consumers. Release build remains the formal build/pack entry; AfterPack stages the exact package in lib-packs.txt and reads back SHA-256 before optional explicit public push. GetAssemblyIdentity rejects stale DLL versions before nuspec generation. Existing Dynamic and Ptcs test projects are the regression entry; this dependency-only change is not browser or deployed-service acceptance. No PTCS/GW/RN restart is part of this build/test stage.
+
+
+### 2026-12-05 PTC OperationFix dependency closure results
+
+Release local-feed builds passed for Dynamic 0.2.0, ACL 0.2.20, Login 0.2.18, Dynamic.Ptcs 0.2.10 and Dynamic.Ptcs.Client 0.2.14, all consuming SPA 0.3.12. Existing Dynamic/composer tests: 33/33; Ptcs adapter: 15/15, no ignored/failed/errored. Producer and corresponding test projects were restored and built; inherited WebSharper exact pins were preserved. Existing WS9002 and two existing transient-action FS0025 warnings remain visible; no warning suppression was added.
+
+The existing publish-hook verifier now distinguishes local-stage tasks from public push tasks and combines target/task Conditions. Its five-project staged-hook matrix executed 110 cases with zero failures; real Exec/import/package-build tasks never run in those fixtures. The old non-staged hook contract retains its original 20-case matrix. The staging hash gate and stale-DLL assembly-version gate are active in normal Release build/pack. This is dependency/source validation, not a browser or live-service acceptance claim. No public NuGet push or PTCS/GW/RN restart occurred at this checkpoint. Other pre-existing Renderer/Interactive work and temp directories remain outside this PTC change set.
+
+
+### 2026-12-05 SPA 0.3.13 closure and restore-source correction
+
+The high-CPU registration correction advances the active closure to SPA 0.3.13, Dynamic 0.2.1, ACL 0.2.21, Login 0.2.19, Dynamic.Ptcs 0.2.11 and Dynamic.Ptcs.Client 0.2.15. Five formal Release build/pack entries completed and staged packages into the existing lib-packs.txt feed; no public push is claimed.
+
+A fresh Ptcs test restore reproduced NU1102: the active SDK 403 restore sources did not include the canonical SDK 402 feed named in lib-packs.txt. Directory.Build.props now derives RestoreAdditionalProjectSources from that existing authority. The same restore then succeeded, as did the Dynamic and PtcsTaClient test restores. This preserves the canonical local producer-consumer path without a second feed definition.
+
+The fresh Dynamic test build is currently blocked by the WebSharper compiler attempting to delete src/websharper.log: Windows reports UnauthorizedAccessException, and reading the file ACL is also denied. The file is 426 bytes, untracked, with no wsfsc process active at inspection. Human assistance was requested for that generated file; no ACL changes or alternate test runner were used. Earlier 33/33 Dynamic tests belong to the previous SPA 0.3.12 checkpoint and are not counted as the new 0.3.13 acceptance. The new Ptcs/PtcsTaClient regression results will be appended after execution. PTCS/GW/RN remain stopped by user request except when an actual bounded test requires them.
+
+
+The SPA 0.3.13 closure passed fresh restores, Release builds and existing runners for Dynamic.Ptcs 15/15 (23:15 +08) and PtcsTaClient 17/17 (23:16 +08), with zero ignored/failed/errored. Dynamic/composer's new 33-case run remains blocked at its source ProjectReference build by the protected generated log; it is not marked passed.
+
+The current [upstream compiler entrypoint](https://github.com/dotnet-websharper/core/blob/master/src/compiler/WebSharper.FSharp/Program.fs) deletes an existing project-local websharper.log before choosing the standalone/service path, which matches the observed local exception stack. Disabling service logging would not establish that the protected existing file is accessible; the permission issue is left explicit rather than hidden by a different test path.

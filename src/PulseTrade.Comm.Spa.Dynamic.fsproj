@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>PulseTrade.Comm.Spa.Dynamic</PackageId>
-    <Version>0.1.49</Version>
+    <Version>0.2.1</Version>
     <Authors>PulseTrade Team</Authors>
     <Description>Dynamic SDUI and Actor extension for PulseTrade.Comm.Spa</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -33,15 +33,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="FSharp.Core" Version="10.1.402" />
-    <PackageReference Include="FAkka.Argu" Version="10.2.1" />
-    <PackageReference Include="FAkka.FCell2" Version="10.2.3" />
+    <PackageReference Include="FSharp.Core" Version="[10.1.403]" />
+    <PackageReference Include="FAkka.Argu" Version="[10.2.1]" />
+    <PackageReference Include="FAkka.FCell2" Version="[10.2.3]" />
     <PackageReference Include="PulseTrade.Comm.Actor.Registry" Version="[0.1.8]" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="WebSharper.FSharp" Version="10.1.7.680" />
+    <PackageReference Include="WebSharper.FSharp" Version="[10.1.10.687]" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.9]" />
+    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.13]" />
   </ItemGroup>
 
   <ItemGroup>
@@ -74,13 +74,17 @@
 		<PowerShellExe Condition="'$(OS)' == 'Windows_NT'">powershell</PowerShellExe>
 		<PowerShellExe Condition="'$(OS)' != 'Windows_NT'">pwsh</PowerShellExe>
 	</PropertyGroup>
-	<Target Name="PostBuildR" AfterTargets="Pack" Condition="'$(Configuration)' == 'Release' and '$(PulseTradeCommSpaDynamicPushNuGet)' == 'true' and '$(PublishNuGetAfterPack)' != 'false'">
-		<Exec Command="$(PowerShellExe) -c &quot;write-host '====== Start Post-Build Event ======'&quot;&#xD;&#xA;$(PowerShellExe) ./PostBuildEvent.ps1 PulseTrade.Comm.Spa.Dynamic Release" />
-	</Target>
+	<Target Name="ValidatePackedAssemblyVersion" BeforeTargets="GenerateNuspec">
+    <GetAssemblyIdentity AssemblyFiles="$(TargetPath)">
+      <Output TaskParameter="Assemblies" ItemName="_PackedAssemblyIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_PackedAssemblyIdentity.Version)' != '$(Version).0'" Text="Refusing to pack stale assembly %(_PackedAssemblyIdentity.Version) as $(Version). Build the producer before packing." />
+  </Target>
 
-	<Target Name="PostBuildD" AfterTargets="Pack" Condition="'$(Configuration)' == 'Debug' and '$(PulseTradeCommSpaDynamicPushNuGet)' == 'true' and '$(PublishNuGetAfterPack)' != 'false'">
-		<Exec Command="$(PowerShellExe) -c &quot;write-host '====== Start Post-Build Event ======'&quot;&#xD;&#xA;$(PowerShellExe) ./PostBuildEvent.ps1 PulseTrade.Comm.Spa.Dynamic Debug" />
-	</Target>
+  <Target Name="SharedPostBuildEventAfterPack" AfterTargets="Pack" Condition="'$(OS)' == 'Windows_NT'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(Configuration)' != 'Release' or '$(PulseTradeCommSpaDynamicPushNuGet)' != 'true' or '$(PublishNuGetAfterPack)' == 'false' or '$(SkipNuGetPush)' == 'true'" Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(Configuration)' == 'Release' and '$(PulseTradeCommSpaDynamicPushNuGet)' == 'true' and '$(PublishNuGetAfterPack)' != 'false' and '$(SkipNuGetPush)' != 'true'" Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot; -PushRelease" />
+  </Target>
 </Project>
 
 

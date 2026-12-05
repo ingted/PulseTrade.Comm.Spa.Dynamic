@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>PulseTrade.Comm.Spa.ACL</PackageId>
-    <Version>0.2.17</Version>
+    <Version>0.2.21</Version>
     <Authors>PulseTrade Team</Authors>
     <Description>Open PTCS ACL extension facade for PulseTrade.Comm.Spa.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -24,8 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="WebSharper.FSharp" Version="10.1.7.680" />
-    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.9]" />
+    <PackageReference Include="WebSharper.FSharp" Version="[10.1.10.687]" />
+    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.13]" />
     <PackageReference Include="PulseTrade.Comm.ACL.Core" Version="[0.1.2]" />
   </ItemGroup>
 
@@ -33,11 +33,15 @@
     <Content Include="wwwroot\**\*.*" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles\any\net10.0\wwwroot\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <Target Name="PushSpaAclReleasePackageToNuGet"
-          AfterTargets="Pack"
-          Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT' and '$(PulseTradeCommSpaAclPushNuGet)' == 'true' and '$(PublishNuGetAfterPack)' != 'false'">
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
-          Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;G:\PulseTrade.fs\Libs\Akka.Proc.Supervisor\PostBuildEvent.ps1&quot; -assembly &quot;$(PackageId)&quot; -build &quot;$(Configuration)&quot;" />
+  <Target Name="ValidatePackedAssemblyVersion" BeforeTargets="GenerateNuspec">
+    <GetAssemblyIdentity AssemblyFiles="$(TargetPath)">
+      <Output TaskParameter="Assemblies" ItemName="_PackedAssemblyIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_PackedAssemblyIdentity.Version)' != '$(Version).0'" Text="Refusing to pack stale assembly %(_PackedAssemblyIdentity.Version) as $(Version). Build the producer before packing." />
   </Target>
 
+  <Target Name="SharedPostBuildEventAfterPack" AfterTargets="Pack" Condition="'$(OS)' == 'Windows_NT'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(Configuration)' != 'Release' or '$(PulseTradeCommSpaAclPushNuGet)' != 'true' or '$(PublishNuGetAfterPack)' == 'false' or '$(SkipNuGetPush)' == 'true'" Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(Configuration)' == 'Release' and '$(PulseTradeCommSpaAclPushNuGet)' == 'true' and '$(PublishNuGetAfterPack)' != 'false' and '$(SkipNuGetPush)' != 'true'" Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot; -PushRelease" />
+  </Target>
 </Project>

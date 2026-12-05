@@ -1,0 +1,7 @@
+<Project>
+  <!-- The publisher and every consumer use the same checked-in local-feed authority. -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)lib-packs.txt')">
+    <PulseTradeLocalPackageSources>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)lib-packs.txt').Trim())</PulseTradeLocalPackageSources>
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(PulseTradeLocalPackageSources)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+</Project>

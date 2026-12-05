@@ -11,8 +11,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Expecto" Version="11.1.1" />
-    <PackageReference Include="FSharp.Core" Version="[10.1.402]" />
-    <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Ptcs" Version="[0.2.8]" />
+    <PackageReference Include="Expecto" Version="[11.1.1]" />
+    <PackageReference Include="FSharp.Core" Version="[10.1.403]" />
+    <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Ptcs" Version="[0.2.11]" />
   </ItemGroup>
 </Project>

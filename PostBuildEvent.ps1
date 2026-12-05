@@ -244,6 +244,14 @@ $destinationPath = Join-Path $resolvedLibPacksDirectory $package.Name
 Write-Host "POST_BUILD_EVENT_BEGIN package=$($package.Name) packageId=$PackageId packageVersion=$PackageVersion configuration=$Configuration pushRelease=$($PushRelease.IsPresent)"
 Write-Host "LIBRARY_PACK_COPY_BEGIN package=$($package.Name) source=$($package.FullName) destination=$destinationPath configuration=$Configuration"
 Copy-Item -LiteralPath $package.FullName -Destination $destinationPath -Force
+$sourceStream = [IO.File]::OpenRead($package.FullName)
+try { $sourceHash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($sourceStream)).Replace('-', '') }
+finally { $sourceStream.Dispose() }
+$destinationStream = [IO.File]::OpenRead($destinationPath)
+try { $destinationHash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($destinationStream)).Replace('-', '') }
+finally { $destinationStream.Dispose() }
+if ($sourceHash -cne $destinationHash) { throw 'library-packs SHA-256 readback mismatch.' }
+Write-Host "LIBRARY_PACK_HASH_OK package=$($package.Name) sha256=$sourceHash"
 Write-Host "LIBRARY_PACK_COPY_OK package=$($package.Name) source=$($package.FullName) destination=$destinationPath bytes=$($package.Length) configuration=$Configuration"
 
 if ($Configuration -eq 'Release' -and $PushRelease.IsPresent) {

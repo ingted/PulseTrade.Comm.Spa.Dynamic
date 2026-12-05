@@ -4,7 +4,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
     <IsPackable>true</IsPackable>
     <PackageId>PulseTrade.Comm.Spa.Dynamic.Ptcs</PackageId>
-    <Version>0.2.8</Version>
+    <Version>0.2.11</Version>
     <Authors>PulseTrade Team</Authors>
     <Description>PTCS same-session transient adapter for PulseTrade Dynamic SDUI runtime.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -23,19 +23,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="FSharp.Core" Version="[10.1.402]" />
-    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.9]" />
-    <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Contracts" Version="[0.1.41]" />
+    <PackageReference Include="FSharp.Core" Version="[10.1.403]" />
+    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.13]" />
+    <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Contracts" Version="[0.1.45]" />
   </ItemGroup>
 
-  <Target Name="SharedPostBuildEventAfterPack"
-          AfterTargets="Pack"
-          Condition="'$(OS)' == 'Windows_NT' and ('$(Configuration)' == 'Debug' or '$(Configuration)' == 'Release')">
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
-          Condition="'$(Configuration)' != 'Release' or '$(PulseTradeCommSpaDynamicPtcsPushNuGet)' != 'true' or '$(PublishNuGetAfterPack)' == 'false' or '$(SkipNuGetPush)' == 'true'"
-          Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;G:\PulseTrade.fs\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot;" />
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
-          Condition="'$(Configuration)' == 'Release' and '$(PulseTradeCommSpaDynamicPtcsPushNuGet)' == 'true' and '$(PublishNuGetAfterPack)' != 'false' and '$(SkipNuGetPush)' != 'true'"
-          Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;G:\PulseTrade.fs\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot; -PushRelease" />
+  <Target Name="ValidatePackedAssemblyVersion" BeforeTargets="GenerateNuspec">
+    <GetAssemblyIdentity AssemblyFiles="$(TargetPath)">
+      <Output TaskParameter="Assemblies" ItemName="_PackedAssemblyIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_PackedAssemblyIdentity.Version)' != '$(Version).0'" Text="Refusing to pack stale assembly %(_PackedAssemblyIdentity.Version) as $(Version). Build the producer before packing." />
+  </Target>
+
+  <Target Name="SharedPostBuildEventAfterPack" AfterTargets="Pack" Condition="'$(OS)' == 'Windows_NT'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(Configuration)' != 'Release' or '$(PulseTradeCommSpaDynamicPtcsPushNuGet)' != 'true' or '$(PublishNuGetAfterPack)' == 'false' or '$(SkipNuGetPush)' == 'true'" Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;G:\PulseTrade.fs\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Condition="'$(Configuration)' == 'Release' and '$(PulseTradeCommSpaDynamicPtcsPushNuGet)' == 'true' and '$(PublishNuGetAfterPack)' != 'false' and '$(SkipNuGetPush)' != 'true'" Command="$(PowerShellExe) -NoProfile -ExecutionPolicy Bypass -File &quot;G:\PulseTrade.fs\PostBuildEvent.ps1&quot; -PackageId &quot;$(PackageId)&quot; -PackageVersion &quot;$(PackageVersion)&quot; -Configuration &quot;$(Configuration)&quot; -ProjectDirectory &quot;$(MSBuildProjectDirectory)&quot; -PackageFilePath &quot;$([System.IO.Path]::Combine('$(PackageOutputPath)', '$(PackageId).$(PackageVersion).nupkg'))&quot; -PushRelease" />
   </Target>
 </Project>

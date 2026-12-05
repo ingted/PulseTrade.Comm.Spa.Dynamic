@@ -187,17 +187,25 @@ function renderAppendInput(ctx){
   const keyParts=normalizeDynamicTargetKeyParts(ctx.keyParts);
   const fromKey=dynamicTypeNameFromKeyParts(keyParts);
   const typeName=isBlank(fromKey)?asText(ctx.duTypeName):fromKey;
-  const resolveKeyParts=resolveKeyPartsFromSelectedKey(keyParts);
+  const draft=asText(ctx.valueText);
+  const resolveKeyParts=resolveKeys(resolveKeyPartsFromSelectedKey(keyParts), draft);
   const isBackendTarget=length(resolveKeyParts)===3&&!isBlank(get(resolveKeyParts, 2));
   if(isBlank(typeName)||typeName=="proxy-v1")return null;
   else {
     const root=setTestId("dynamic-argu-form", element("div", "dynamic-argu-form", "Loading Dynamic Argu form..."));
+    const showResolutionFailure=(message) => {
+      if(IsNullOrEmpty(draft))renderFallbackSchemaWithWarning(root, ctx, typeName, message);
+      else {
+        root.textContent="";
+        append(root, [errorNode("\u76ee\u524d\u8349\u7a3f\u7121\u6cd5\u8f49\u6210 Form\uff1b\u8acb\u5207\u56de Plain \u4fee\u6b63\uff0c\u539f\u6587\u5b57\u5df2\u4fdd\u7559\u3002"), renderComposerModeControl(ctx)]);
+      }
+    };
     if(isBackendTarget){
       postJson("/client-extensions/dynamic/argu/resolve-target", New_5(resolveKeyParts), (reply) => {
         if(reply.ok&&!(reply.document==null)&&!(reply.document.arguFormSchema==null))renderSchemaIntoRoot(root, ctx, asText(reply.templateKey), Some(reply.document), reply.document.arguFormSchema);
-        else renderFallbackSchemaWithWarning(root, ctx, typeName, isBlank(reply.error)?"Dynamic Argu target resolution failed.":reply.error);
+        else showResolutionFailure(isBlank(reply.error)?"Dynamic Argu target resolution failed.":reply.error);
       }, (error) => {
-        renderFallbackSchemaWithWarning(root, ctx, typeName, error);
+        showResolutionFailure(error);
       });
       return Some(root);
     }
@@ -322,6 +330,34 @@ function resolveKeyPartsFromSelectedKey(keyParts){
   const keyParts_1=normalizeDynamicTargetKeyParts(keyParts);
   return isExplicitTargetKey(keyParts_1)?filter((x) =>!isBlank(x), [length(keyParts_1)>2?asText(get(keyParts_1, 2)):"", length(keyParts_1)>3?asText(get(keyParts_1, 3)):"", length(keyParts_1)>4?asText(get(keyParts_1, 4)):""]):keyParts_1;
 }
+function renderFallbackSchemaWithWarning(root, context, typeName, message){
+  let _1;
+  const document=tryFindDocument(typeName);
+  const fallbackContext=isExplicitTargetKey(context.keyParts)?New_4(context.shape, context.selectedKeyJson, context.selectedKeys, context.keyParts, context.actorAddress, context.duTypeName, [], context.valueText, context.setValue, context.submit, context.composerMode, context.setComposerMode):context;
+  const schema=document!=null&&document.$==1&&(!(document.$0.arguFormSchema==null)&&(_1=document.$0,true))?Some(_1.arguFormSchema):tryFindSchema(typeName);
+  if(schema==null){
+    root.textContent="";
+    root.appendChild(errorNode(isBlank(message)?"Dynamic Argu target resolution failed.":message));
+  }
+  else {
+    renderSchemaIntoRoot(root, fallbackContext, typeName, document, schema.$0);
+    const warning=errorNode(isBlank(message)?"Dynamic Argu target resolution failed; FormInput is kept with template defaults.":"Dynamic Argu target resolution failed; FormInput is kept with template defaults. "+message);
+    if(root.firstChild==null)root.appendChild(warning);
+    else root.insertBefore(warning, root.firstChild);
+  }
+}
+function renderComposerModeControl(context){
+  const group_1=setTestId("append-composer-mode", element("div", "append-composer-mode", null));
+  group_1.setAttribute("data-mode", "form");
+  const plain=button("append-composer-mode-button", "append-composer-mode-plain", "Plain");
+  const formButton=button("append-composer-mode-button", "append-composer-mode-form", "Form");
+  plain.setAttribute("aria-pressed", "false");
+  formButton.setAttribute("aria-pressed", "true");
+  plain.addEventListener("click", () => context.setComposerMode("plain"));
+  formButton.addEventListener("click", () => context.setComposerMode("form"));
+  append(group_1, [plain, formButton]);
+  return group_1;
+}
 function postJson(url, body, onOk, onError){
   const headers=new Headers();
   headers.set("Content-Type", "application/json");
@@ -332,7 +368,9 @@ function postJson(url, body, onOk, onError){
   }).then((response) => response.text().then((responseBody) => response.ok?onOk(decodeJson(isBlank(responseBody)?"{}":responseBody)):onError(isBlank(responseBody)?"POST "+String(url)+" "+String(response.status):responseBody))))["catch"]((error) => onError(errorMessage(error)));
 }
 function renderSchemaIntoRoot(root, context, typeName, document, schema){
+  let initializing, _1;
   root.textContent="";
+  initializing=true;
   const readDefaults=defaultValuesReader(defaultsFromDocument(document));
   const isDocumentBacked=document!=null;
   const allowed=document==null?unionCaseNamesFromContext(context, schema):map((a) => a.name, arrayOrEmpty(schema.unionCases));
@@ -348,11 +386,11 @@ function renderSchemaIntoRoot(root, context, typeName, document, schema){
     const fullRaw=() => {
       const parts=MarkResizable([]);
       const previews=root.querySelectorAll(".dynamic-argu-case-row .dynamic-argu-raw-preview");
-      for(let index=0, _1=previews.length-1;index<=_1;index++){
+      for(let index=0, _2=previews.length-1;index<=_2;index++){
         const text=Trim(asText(previews[index].textContent));
         if(!isBlank(text))parts.push(text);
       }
-      return Join_1(" ", parts.slice());
+      return Join_2(" ", parts.slice());
     };
     const refreshFullPreview=() => {
       if(fullPreviewOpt!=null&&fullPreviewOpt.$==1)fullPreviewOpt.$0.textContent=fullRaw();
@@ -371,16 +409,17 @@ function renderSchemaIntoRoot(root, context, typeName, document, schema){
       const refreshPreview=() => {
         rawPreview.textContent=caseRaw();
         refreshFullPreview();
+        !initializing?context.setValue(New_57(isDocumentBacked?fullRaw():caseRaw(), typeName, isDocumentBacked?"__document":caseName, context.selectedKeyJson)):void 0;
       };
       fieldGetters=map((field_1) => {
-        const p=renderField(refreshPreview, (_1, _2) =>(readDefaults(_1))(_2), caseName, field_1);
+        const p=renderField(refreshPreview, (_2, _3) =>(readDefaults(_2))(_3), caseName, field_1);
         fields.appendChild(p[0]);
         return[field_1, p[1]];
       }, arrayOrEmpty(unionCase.fields));
       send.addEventListener("click", () => {
         const raw=caseRaw();
         rawPreview.textContent=raw;
-        return context.submit(New_53(raw, typeName, caseName, keyJsonForSubmit(normalizeDynamicTargetKeyParts(context.keyParts))));
+        return context.submit(New_57(raw, typeName, caseName, keyJsonForSubmit(normalizeDynamicTargetKeyParts(context.keyParts))));
       });
       append(caseRow, isDocumentBacked?[heading, fields, rawPreview]:[heading, fields, rawPreview, send]);
       root.appendChild(caseRow);
@@ -394,34 +433,17 @@ function renderSchemaIntoRoot(root, context, typeName, document, schema){
           fullSend.addEventListener("click", () => {
             const raw=fullRaw();
             fullPreview.textContent=raw;
-            return context.submit(New_53(raw, typeName, "__document", keyJsonForSubmit(normalizeDynamicTargetKeyParts(context.keyParts))));
+            return context.submit(New_57(raw, typeName, "__document", keyJsonForSubmit(normalizeDynamicTargetKeyParts(context.keyParts))));
           });
           const actions=setTestId("dynamic-argu-composer-actions", element("div", "dynamic-argu-composer-actions", null));
-          append(actions, [renderComposerModeControl(context), fullSend]);
-          append(root, [fullPreview, actions]);
-          refreshFullPreview();
+          _1=(append(actions, [renderComposerModeControl(context), fullSend]),append(root, [fullPreview, actions]),refreshFullPreview());
         }
-        else void 0;
+        else _1=void 0;
       }
-      else void 0;
+      else _1=void 0;
     }
-    else void 0;
-  }
-}
-function renderFallbackSchemaWithWarning(root, context, typeName, message){
-  let _1;
-  const document=tryFindDocument(typeName);
-  const fallbackContext=isExplicitTargetKey(context.keyParts)?New_4(context.shape, context.selectedKeyJson, context.selectedKeys, context.keyParts, context.actorAddress, context.duTypeName, [], context.submit, context.composerMode, context.setComposerMode):context;
-  const schema=document!=null&&document.$==1&&(!(document.$0.arguFormSchema==null)&&(_1=document.$0,true))?Some(_1.arguFormSchema):tryFindSchema(typeName);
-  if(schema==null){
-    root.textContent="";
-    root.appendChild(errorNode(isBlank(message)?"Dynamic Argu target resolution failed.":message));
-  }
-  else {
-    renderSchemaIntoRoot(root, fallbackContext, typeName, document, schema.$0);
-    const warning=errorNode(isBlank(message)?"Dynamic Argu target resolution failed; FormInput is kept with template defaults.":"Dynamic Argu target resolution failed; FormInput is kept with template defaults. "+message);
-    if(root.firstChild==null)root.appendChild(warning);
-    else root.insertBefore(warning, root.firstChild);
+    else _1=void 0;
+    initializing=false;
   }
 }
 function decodeJson(text){
@@ -456,18 +478,6 @@ function errorMessage(error){
 function unionCaseNamesFromContext(ctx, schema){
   const allowed=filter((x) =>!isBlank(x), map(asText, arrayOrEmpty(ctx.unionCaseNames)));
   return length(allowed)===0?map((a) => a.name, arrayOrEmpty(schema.unionCases)):allowed;
-}
-function renderComposerModeControl(context){
-  const group_1=setTestId("append-composer-mode", element("div", "append-composer-mode", null));
-  group_1.setAttribute("data-mode", "form");
-  const plain=button("append-composer-mode-button", "append-composer-mode-plain", "Plain");
-  const formButton=button("append-composer-mode-button", "append-composer-mode-form", "Form");
-  plain.setAttribute("aria-pressed", "false");
-  formButton.setAttribute("aria-pressed", "true");
-  plain.addEventListener("click", () => context.setComposerMode("plain"));
-  formButton.addEventListener("click", () => context.setComposerMode("form"));
-  append(group_1, [plain, formButton]);
-  return group_1;
 }
 function buildRawArgu(unionCase, fieldGetters){
   const raw=buildRawArguFromValues(map((_1) =>[_1[0], _1[1]()], fieldGetters));
@@ -664,7 +674,8 @@ function _registerRenderer(){
   globalThis.PulseTradeRegisterRenderer("fskynet-sdui", (text) => {
     try {
       globalThis.console.log(["Inside fskynet-sdui renderer wrapper! Text length:", text.length]);
-      const docOpt=isActorsPagePayload(text)?Some(createActorsPageDocument(text)):TryRender(text);
+      const container=globalThis.document.createElement("div");
+      const docOpt=isActorsPagePayload(text)?Some(createActorsPageDocument(_c.Create_1(text), () => globalThis.document.body.contains(container))):TryRender(text);
       if(docOpt==null){
         globalThis.console.log("Got None from TryRender");
         return null;
@@ -672,7 +683,6 @@ function _registerRenderer(){
       else {
         const doc_2=docOpt.$0;
         globalThis.console.log("Got Some doc! Creating container...");
-        const container=globalThis.document.createElement("div");
         LoadLocalTemplates("");
         Doc.Run(container, doc_2);
         globalThis.console.log("Rendered doc to container!");
@@ -702,12 +712,11 @@ function isActorsPagePayload(rawContent){
     return false;
   }
 }
-function createActorsPageDocument(rawContent){
+function createActorsPageDocument(rawContent, isMounted){
   let reportScheduleHandle;
-  const nodes=actorNodes(rawContent);
-  const projectionId=projectionText(rawContent, "projectionId", "ptcs-actors");
-  const projectionVersion=projectionText(rawContent, "projectionVersion", "0");
-  const groups=createNodeGroups(nodes);
+  const nodes=MapCached(decodeJson_1, Map((x) => JSON.stringify(actorNodes(x)), rawContent.View));
+  const projection=Map((raw) =>"projection "+projectionText(raw, "projectionId", "ptcs-actors")+" / v"+projectionText(raw, "projectionVersion", "0"), rawContent.View);
+  const groups=Map(createNodeGroups, nodes);
   const reportOutputDirectory=_c.Create_1("");
   const reportStatus=_c.Create_1("");
   const reportScheduleRunning=_c.Create_1(false);
@@ -716,15 +725,18 @@ function createActorsPageDocument(rawContent){
     reportScheduleHandle==null?void 0:(globalThis.clearInterval(reportScheduleHandle.$0),reportScheduleHandle=null);
     reportScheduleRunning.Set(false);
   };
-  const activeCount=filter((node) => {
+  const activeCount=Map((values) => filter((node) => {
     const status=lower(nodeStatus(node));
     return status.indexOf("active")>=0||status.indexOf("running")>=0;
-  }, nodes).length;
-  const offlineCount=filter((node) => statusLooksOffline(nodeStatus(node)), nodes).length;
+  }, values).length, nodes);
+  const p=(node) => statusLooksOffline(nodeStatus(node));
+  const f=(a) => filter(p, a);
+  const offlineCount=Map((x) => f(x).length, nodes);
+  const countCard=(label_1, values) => Doc.EmbedView(Map((x) => renderCountCard(label_1, String(x)), values));
   return Doc.Element("div", [Attr.Create("class", "ptcs-dynamic-actors-page"), OnAfterRender((node) => {
     node.setAttribute("data-testid", "dynamic-actors-page");
-    logActorsTreeDsl("RENDER", rawContent);
-  }), Attr.Create("style", "display:flex; flex-direction:column; gap:12px; color:#142033; min-width:0;")], ofSeq_1(delay(() => append_2([Doc.Element("div", [Attr.Create("style", "display:flex; justify-content:space-between; gap:12px; align-items:flex-start; border-bottom:1px solid #d8e1ee; padding-bottom:10px; flex-wrap:wrap;")], [Doc.Element("div", [], [Doc.Element("h2", [Attr.Create("style", "margin:0; font-size:18px; font-weight:700;")], [Doc.TextNode("Actors / Dynamic")]), Doc.Element("div", [Attr.Create("style", "color:#50627a; font-size:12px;")], [Doc.TextNode("projection "+projectionId+" / v"+projectionVersion)])]), Doc.Element("div", [Attr.Create("style", "display:grid; grid-template-columns:minmax(260px,460px) auto auto auto; gap:6px; align-items:start;")], [Doc.Element("div", [Attr.Create("style", "display:flex; flex-direction:column; gap:4px; min-width:260px;")], [V("input", [Attr.Create("type", "text"), Attr.Create("placeholder", "Server-local report output directory"), Attr.Create("style", "border:1px solid #b8c7dc; border-radius:5px; padding:5px 8px; font-size:12px; min-width:260px; width:100%; box-sizing:border-box;"), OnAfterRender((node) => {
+    logActorsTreeDsl("RENDER", rawContent.Get());
+  }), Attr.Create("style", "display:flex; flex-direction:column; gap:12px; color:#142033; min-width:0; width:100%; contain:inline-size;")], [Doc.Element("div", [Attr.Create("style", "display:flex; justify-content:space-between; gap:12px; align-items:flex-start; border-bottom:1px solid #d8e1ee; padding-bottom:10px; flex-wrap:wrap;")], [Doc.Element("div", [], [Doc.Element("h2", [Attr.Create("style", "margin:0; font-size:18px; font-weight:700;")], [Doc.TextNode("Actors / Dynamic")]), Doc.Element("div", [Attr.Create("style", "color:#50627a; font-size:12px;")], [Doc.TextView(projection)])]), Doc.Element("div", [Attr.Create("style", "display:flex; flex-wrap:wrap; gap:6px; align-items:start; max-width:100%; min-width:0;")], [Doc.Element("div", [Attr.Create("style", "display:flex; flex-direction:column; gap:4px; flex:1 1 260px; max-width:460px; min-width:0;")], [V("input", [Attr.Create("type", "text"), Attr.Create("placeholder", "Server-local report output directory"), Attr.Create("style", "border:1px solid #b8c7dc; border-radius:5px; padding:5px 8px; font-size:12px; min-width:0; width:100%; box-sizing:border-box;"), OnAfterRender((node) => {
     node.setAttribute("data-testid", "dynamic-actors-report-output-directory");
     const input_2=node;
     input_2.addEventListener("input", () => reportOutputDirectory.Set(input_2.value));
@@ -734,7 +746,7 @@ function createActorsPageDocument(rawContent){
   })], [Doc.EmbedView(Map(Doc.TextNode, reportStatus.View))])]), Doc.Element("button", [Attr.Create("type", "button"), Attr.Create("style", "border:1px solid #b8c7dc; background:#fff; color:#22344d; border-radius:5px; padding:5px 9px; font-size:12px; cursor:pointer;"), OnAfterRender((node) => {
     node.setAttribute("data-testid", "dynamic-actors-reload");
   }), Handler("click", () =>() => {
-    logActorsTreeDsl("RELOAD", rawContent);
+    logActorsTreeDsl("RELOAD", rawContent.Get());
     return globalThis.location.reload();
   })], [Doc.TextNode("Reload")]), Doc.Element("button", [Attr.Create("type", "button"), Attr.Create("style", "border:1px solid #2563eb; background:#2563eb; color:#fff; border-radius:5px; padding:5px 9px; font-size:12px; cursor:pointer;"), OnAfterRender((node) => {
     node.setAttribute("data-testid", "dynamic-actors-generate-report");
@@ -747,21 +759,39 @@ function createActorsPageDocument(rawContent){
     }
     else {
       const outputDirectory=reportOutputDirectory.Get();
-      return isBlank_1(outputDirectory)?reportStatus.Set("Report output directory is required."):(stopReportSchedule(),reportScheduleRunning.Set(true),reportStatus.Set("Report schedule started; generating first report..."),generateActorReport(outputDirectory, reportStatus),void(reportScheduleHandle=Some(globalThis.setInterval(() => generateActorReport(reportOutputDirectory.Get(), reportStatus), 60000))));
+      return isBlank_1(outputDirectory)?reportStatus.Set("Report output directory is required."):(stopReportSchedule(),reportScheduleRunning.Set(true),reportStatus.Set("Report schedule started; generating first report..."),generateActorReport(outputDirectory, reportStatus),void(reportScheduleHandle=Some(globalThis.setInterval(() => isMounted()?generateActorReport(reportOutputDirectory.Get(), reportStatus):stopReportSchedule(), 60000))));
     }
-  })], [Doc.EmbedView(Map((running) => Doc.TextNode(running?"Stop schedule":"Schedule"), reportScheduleRunning.View))])])])], delay(() => append_2([Doc.Element("div", [Attr.Create("style", "display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px;")], [renderCountCard("Renderer", "ActorsPage"), renderCountCard("Node groups", String(length(groups))), renderCountCard("Actor tree rows", String(length(nodes))), renderCountCard("Active", String(activeCount)), renderCountCard("Offline", String(offlineCount))])], delay(() => length(nodes)===0?[Doc.Element("div", [Attr.Create("style", "border:1px solid #c9d7e8; border-radius:6px; background:#fff; padding:12px; color:#4b5e76; font-size:12px;")], [Doc.TextNode("No actor topology rows are available in this projection.")])]:[Doc.Element("div", [Attr.Create("style", "display:flex; flex-direction:column; gap:12px;"), OnAfterRender((node) => {
-    node.setAttribute("data-testid", "dynamic-actor-node-blocks");
-  })], [Doc.Concat(ofArray(map((_1) => renderNodeBlock(_1[1], _1[2], _1[3]), groups)))])])))))));
+  })], [Doc.EmbedView(Map((running) => Doc.TextNode(running?"Stop schedule":"Schedule"), reportScheduleRunning.View))])])]), Doc.Element("div", [Attr.Create("style", "display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:10px;")], [renderCountCard("Renderer", "ActorsPage"), countCard("Node groups", Map((a) => a.length, groups)), countCard("Actor tree rows", Map((a) => a.length, nodes)), countCard("Active", activeCount), countCard("Offline", offlineCount)]), Doc.Element("div", [Dynamic("style", Map((values) => length(values)===0?"padding:12px; color:#4b5e76; font-size:12px;":"display:none;", nodes))], [Doc.TextNode("No actor topology rows are available in this projection.")]), Doc.Element("div", [Attr.Create("style", "display:flex; flex-direction:column; gap:12px;"), Attr.Create("data-testid", "dynamic-actor-node-blocks")], [Doc.EmbedView(Map(Doc.Concat, MapSeqCachedViewBy((_1) => _1[1], (_1, _2) => renderNodeBlock(_1, Map((_3) => _3[2], _2), MapCached(decodeJson_1, Map((_3) => JSON.stringify(_3[3]), _2))), groups)))])]);
 }
 function registerActorsPageRenderer(){
+  let mountedPage;
+  mountedPage=null;
   const renderer=(rawContent) => {
     try {
+      let _1, _2;
       if(isActorsPagePayload(rawContent)){
-        const container=globalThis.document.createElement("div");
-        const doc_2=createActorsPageDocument(rawContent);
-        LoadLocalTemplates("");
-        Doc.Run(container, doc_2);
-        return Some(container);
+        const id=projectionText(rawContent, "projectionId", "ptcs-actors");
+        if(mountedPage!=null&&mountedPage.$==1){
+          const currentId=mountedPage.$0[0];
+          mountedPage.$0[2];
+          const container=mountedPage.$0[1];
+          let _3=currentId==id&&globalThis.document.body.contains(container);
+          _1=_3&&(_2=[mountedPage.$0[1], mountedPage.$0[2], mountedPage.$0[0]],true);
+        }
+        else _1=false;
+        if(_1){
+          _2[1].Set(rawContent);
+          return Some(_2[0]);
+        }
+        else {
+          const container_1=globalThis.document.createElement("div");
+          const content=_c.Create_1(rawContent);
+          const doc_2=createActorsPageDocument(content, () => globalThis.document.body.contains(container_1));
+          LoadLocalTemplates("");
+          Doc.Run(container_1, doc_2);
+          mountedPage=Some([id, container_1, content]);
+          return Some(container_1);
+        }
       }
       else return null;
     }
@@ -817,6 +847,9 @@ function createNodeGroups(nodes){
   let _2=knownGroups.concat(_1);
   return sortBy((_3) => String(groupOfflineRank(_3[3]))+":"+String(_3[0])+":"+_3[1], _2);
 }
+function renderCountCard(title, value){
+  return Doc.Element("div", [Attr.Create("style", "border:1px solid #d9e3f0; border-radius:6px; background:#fff; padding:10px 12px;")], [Doc.Element("div", [Attr.Create("style", "font-size:11px; color:#667891;")], [Doc.TextNode(title)]), Doc.Element("div", [Attr.Create("style", "margin-top:4px; font-size:18px; font-weight:700;")], [Doc.TextNode(value)])]);
+}
 function logActorsTreeDsl(phase, rawContent){
   try {
     const nodes=actorNodes(rawContent);
@@ -844,22 +877,16 @@ function generateActorReport(outputDirectory, status){
   if(isBlank_1(trimmed))status.Set("Report output directory is required.");
   else {
     status.Set("Generating actor state report...");
-    postJson_1("/actors/api/report", New_54(trimmed), (reply) => {
+    postJson_1("/actors/api/report", New_58(trimmed), (reply) => {
       status.Set("Report written: "+(isBlank_1(reply.filePath)?reply.fileName:reply.filePath));
     }, (message) => {
       status.Set("Report failed: "+asText_1(message));
     });
   }
 }
-function renderCountCard(title, value){
-  return Doc.Element("div", [Attr.Create("style", "border:1px solid #d9e3f0; border-radius:6px; background:#fff; padding:10px 12px;")], [Doc.Element("div", [Attr.Create("style", "font-size:11px; color:#667891;")], [Doc.TextNode(title)]), Doc.Element("div", [Attr.Create("style", "margin-top:4px; font-size:18px; font-weight:700;")], [Doc.TextNode(value)])]);
-}
 function renderNodeBlock(key, roleLabel, groupNodes){
-  const statuses=concat_2(", ", distinctValues(map(displayStatus, distinctValues(map(nodeStatus, groupNodes)))));
-  return Doc.Element("section", [Attr.Create("style", "display:flex; flex-direction:column; gap:10px; border:1px solid #cfdcec; background:#fff; border-radius:7px; padding:12px;"), OnAfterRender((node) => {
-    node.setAttribute("data-testid", "dynamic-actor-node-block");
-    node.setAttribute("data-offline-rank", String(groupOfflineRank(groupNodes)));
-  })], [Doc.Element("div", [Attr.Create("style", "display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;")], [Doc.Element("div", [Attr.Create("style", "min-width:0;")], [Doc.Element("div", [Attr.Create("style", "font-size:11px; color:#667891;")], [Doc.TextNode(roleLabel)]), Doc.Element("h3", [Attr.Create("style", "margin:2px 0 0 0; font-size:15px; font-weight:700; color:#16263c; font-family:Consolas, 'Cascadia Mono', monospace; white-space:nowrap; overflow-x:auto;")], [Doc.TextNode(key)])]), Doc.Element("div", [Attr.Create("style", "font-size:12px; color:#53677f; white-space:nowrap;")], ofSeq_1(delay(() =>[Doc.TextNode(String(filter((node) =>!isBlank_1(nodeRawAddress(node)), groupNodes).length)+" actor node(s)")])))]), Doc.Element("div", [Attr.Create("style", "display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:#53677f;")], [Doc.Element("span", [Attr.Create("style", "font-weight:650;")], [Doc.TextNode("Status")]), Doc.Element("span", [], [Doc.TextNode(isBlank_1(statuses)?"unknown":statuses)])]), renderTree(groupNodes), renderGrid(groupNodes)]);
+  const statuses=Map((nodes) => concat_2(", ", distinctValues(map(displayStatus, distinctValues(map(nodeStatus, nodes))))), groupNodes);
+  return Doc.Element("section", [Attr.Create("style", "display:flex; flex-direction:column; gap:10px; border:1px solid #cfdcec; background:#fff; border-radius:7px; padding:12px;"), Attr.Create("data-testid", "dynamic-actor-node-block"), Dynamic("data-offline-rank", Map((x) => String(groupOfflineRank(x)), groupNodes))], [Doc.Element("div", [Attr.Create("style", "display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;")], [Doc.Element("div", [Attr.Create("style", "min-width:0;")], [Doc.Element("div", [Attr.Create("style", "font-size:11px; color:#667891;")], [Doc.TextView(roleLabel)]), Doc.Element("h3", [Attr.Create("style", "margin:2px 0 0 0; font-size:15px; font-weight:700; color:#16263c; font-family:Consolas, 'Cascadia Mono', monospace; white-space:nowrap; overflow-x:auto;")], [Doc.TextNode(key)])]), Doc.Element("div", [Attr.Create("style", "font-size:12px; color:#53677f; white-space:nowrap;")], [Doc.TextView(Map((nodes) => String(filter((node) =>!isBlank_1(nodeRawAddress(node)), nodes).length)+" actor node(s)", groupNodes))])]), Doc.Element("div", [Attr.Create("style", "display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:#53677f;")], [Doc.Element("span", [Attr.Create("style", "font-weight:650;")], [Doc.TextNode("Status")]), Doc.Element("span", [], [Doc.TextView(Map((value) => isBlank_1(value)?"unknown":value, statuses))])]), renderTree(groupNodes), renderGrid(groupNodes)]);
 }
 function statusLooksOffline(status){
   return hasToken("offline", status)||hasToken("unreachable", status)||hasToken("stale", status)||hasToken("terminated", status)||hasToken("stopped", status)||hasToken("dead", status)||hasToken("failed", status);
@@ -1021,6 +1048,69 @@ function postJson_1(url, body, onOk, onError){
     body:JSON.stringify(body)
   }).then((response) => response.text().then((responseBody) => response.ok?onOk(decodeJson_1(isBlank_1(responseBody)?"{}":responseBody)):onError(isBlank_1(responseBody)?"POST "+String(url)+" "+String(response.status):responseBody))))["catch"]((error) => onError(errorMessage_1(error)));
 }
+function renderTree(groupNodes){
+  const collapsedIds=_c.Create_1([]);
+  const containsId=(id, ids) => exists((current) => current==id, ids);
+  return Doc.Element("div", [Attr.Create("style", "border:1px solid #d8e2ef; background:#f8fafc; border-radius:6px; padding:8px 10px; overflow-x:scroll; overflow-y:auto; scrollbar-gutter:stable; max-height:430px;"), OnAfterRender((node) => {
+    node.setAttribute("data-testid", "dynamic-actor-tree-viewport");
+  })], [Doc.EmbedView(Map2((_1, _2) => {
+    const roots=sortBy(nodeLabel, filter((node) => {
+      const parentId=nodeParentId(node);
+      return isBlank_1(parentId)||!exists((node_1) => nodeId(node_1)==parentId, _1);
+    }, _1));
+    function renderNode_1(collapsed){
+      return(depth) =>(node) => {
+        let _3;
+        const id=nodeId(node);
+        const children=sortBy(nodeLabel, filter((node_1) => nodeParentId(node_1)==id, _1));
+        const a=12;
+        const a_1=0;
+        const b=Compare(a_1, depth)===1?a_1:depth;
+        const depthValue=Compare(a, b)===-1?a:b;
+        const address=nodeAddress(node);
+        const fullPath=nodeFullPath(node);
+        const kind=nodeKind(node);
+        const parentId=nodeParentId(node);
+        const displayAddress=kind=="virtual-path"?nodeLabel(node):isBlank_1(address)?fullPath:address;
+        const isCollapsed=containsId(id, collapsed);
+        let _4=Doc.Element("div", [Attr.Create("class", "dynamic-actor-tree-row"), Attr.Create("style", "position:relative; display:grid; grid-template-columns:20px 10px max-content max-content max-content; gap:8px; align-items:center; width:max-content; min-width:100%; padding:4px 10px 4px 6px; border-radius:5px; font-size:12px; line-height:1.35; margin-left:"+String(depthValue*18)+"px;"), OnAfterRender((node_1) => {
+          node_1.setAttribute("data-testid", "dynamic-actor-tree-row");
+          node_1.setAttribute("data-node-id", id);
+          node_1.setAttribute("data-parent-id", parentId);
+          node_1.setAttribute("data-depth", String(depthValue));
+          node_1.setAttribute("data-node-kind", kind);
+          node_1.setAttribute("data-display-address", displayAddress);
+        })], ofSeq_1(delay(() => append_2(depthValue>0?append_2([Doc.Element("span", [Attr.Create("class", "dynamic-actor-tree-connector-h"), Attr.Create("style", "position:absolute; left:-12px; top:50%; width:12px; border-top:1px solid #aeb8c8;"), OnAfterRender((node_1) => {
+          node_1.setAttribute("data-testid", "dynamic-actor-tree-connector");
+        })], [])], delay(() =>[Doc.Element("span", [Attr.Create("class", "dynamic-actor-tree-connector-v"), Attr.Create("style", "position:absolute; left:-12px; top:-5px; height:calc(100% + 5px); border-left:1px solid #aeb8c8;")], [])])):[], delay(() => append_2(length(children)>0?[Doc.Element("button", [Attr.Create("type", "button"), Attr.Create("title", isCollapsed?"Expand actor node":"Collapse actor node"), Attr.Create("style", "display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border:1px solid #7d92ad; background:#fff; color:#21354f; font-size:12px; line-height:16px; padding:0; margin-top:3px; cursor:pointer; font-family:Consolas, 'Cascadia Mono', monospace;"), Handler("click", () =>() => {
+          const current=collapsedIds.Get();
+          return collapsedIds.Set(containsId(id, current)?filter((value) => value!=id, current):current.concat([id]));
+        }), OnAfterRender((node_1) => {
+          node_1.setAttribute("data-testid", "dynamic-actor-tree-toggle");
+          node_1.setAttribute("aria-expanded", isCollapsed?"false":"true");
+        })], [Doc.TextNode(isCollapsed?"+":"-")])]:[Doc.Element("span", [Attr.Create("style", "display:inline-flex; width:18px; height:18px; margin-top:3px;"), OnAfterRender((node_1) => {
+          node_1.setAttribute("data-testid", "dynamic-actor-tree-toggle-placeholder");
+        })], [])], delay(() => append_2([renderStatusDot(nodeStatus(node))], delay(() => append_2([Doc.Element("span", [Attr.Create("class", "dynamic-actor-tree-label"), Attr.Create("title", isBlank_1(fullPath)?displayAddress:fullPath), Attr.Create("style", "white-space:nowrap; color:#172033; font-weight:600; overflow:visible; text-overflow:clip; font-family:Consolas, 'Cascadia Mono', monospace;")], [Doc.TextNode(displayAddress)])], delay(() => append_2([renderSmallPill(kind)], delay(() =>[renderStatusChip(nodeStatus(node))])))))))))))));
+        if(isCollapsed||depth>=24)_3=FSharpList.Empty;
+        else {
+          const x_1=ofArray(children);
+          _3=collect_2((renderNode_1(collapsed))(depth+1), x_1);
+        }
+        return FSharpList.Cons(_4, _3);
+      };
+    }
+    const x=ofArray(roots);
+    const rows=collect_2((renderNode_1(_2))(0), x);
+    return rows.$==0?Doc.Element("div", [Attr.Create("style", "color:#667891; font-size:12px;")], [Doc.TextNode("No actor tree rows.")]):Doc.Concat(rows);
+  }, groupNodes, collapsedIds.View))]);
+}
+function renderGrid(groupNodes){
+  const headerCell=(label_1) => E("th", [Attr.Create("style", "text-align:left; padding:8px 10px; border-bottom:1px solid #d7e2ef; color:#53677f; font-size:11px; white-space:nowrap;")], [Doc.TextNode(label_1)]);
+  const bodyRow=(node) => E("tr", [], [E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; white-space:nowrap;")], [Doc.TextNode(nodeKind(node))]), E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; white-space:nowrap;")], [renderStatusChip(nodeStatus(node))]), E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; font-family:Consolas, 'Cascadia Mono', monospace; font-size:12px; white-space:nowrap;")], [Doc.TextNode(nodeAddress(node))]), E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; font-family:Consolas, 'Cascadia Mono', monospace; font-size:12px; white-space:nowrap;")], [Doc.TextNode(nodeFullPath(node))])]);
+  return Doc.Element("div", [Attr.Create("style", "overflow-x:auto; border:1px solid #d8e2ef; border-radius:6px; background:#fff;"), OnAfterRender((node) => {
+    node.setAttribute("data-testid", "dynamic-actor-grid");
+  })], [E("table", [Attr.Create("style", "border-collapse:collapse; min-width:980px; width:100%;")], [E("thead", [], [E("tr", [], [headerCell("Kind"), headerCell("Status"), headerCell("Address"), headerCell("Full path")])]), E("tbody", [], [Doc.EmbedView(Map((nodes) => Doc.Concat(map(bodyRow, nodes)), groupNodes))])])]);
+}
 function distinctValues(values){
   let known;
   known=FSharpList.Empty;
@@ -1034,68 +1124,6 @@ function distinctValues(values){
 function displayStatus(status){
   return statusLooksOffline(status)?"OFFLINE":isBlank_1(status)?"unknown":status;
 }
-function renderTree(groupNodes){
-  const collapsedIds=_c.Create_1([]);
-  const containsId=(id, ids) => exists((current) => current==id, ids);
-  const roots=sortBy(nodeLabel, filter((node) => {
-    const parentId=nodeParentId(node);
-    return isBlank_1(parentId)||!exists((node_1) => nodeId(node_1)==parentId, groupNodes);
-  }, groupNodes));
-  function renderNode_1(collapsed){
-    return(depth) =>(node) => {
-      let _1;
-      const id=nodeId(node);
-      const children=sortBy(nodeLabel, filter((node_1) => nodeParentId(node_1)==id, groupNodes));
-      const a=12;
-      const a_1=0;
-      const b=Compare(a_1, depth)===1?a_1:depth;
-      const depthValue=Compare(a, b)===-1?a:b;
-      const address=nodeAddress(node);
-      const fullPath=nodeFullPath(node);
-      const kind=nodeKind(node);
-      const parentId=nodeParentId(node);
-      const displayAddress=kind=="virtual-path"?nodeLabel(node):isBlank_1(address)?fullPath:address;
-      const isCollapsed=containsId(id, collapsed);
-      let _2=Doc.Element("div", [Attr.Create("class", "dynamic-actor-tree-row"), Attr.Create("style", "position:relative; display:grid; grid-template-columns:20px 10px max-content max-content max-content; gap:8px; align-items:center; width:max-content; min-width:100%; padding:4px 10px 4px 6px; border-radius:5px; font-size:12px; line-height:1.35; margin-left:"+String(depthValue*18)+"px;"), OnAfterRender((node_1) => {
-        node_1.setAttribute("data-testid", "dynamic-actor-tree-row");
-        node_1.setAttribute("data-node-id", id);
-        node_1.setAttribute("data-parent-id", parentId);
-        node_1.setAttribute("data-depth", String(depthValue));
-        node_1.setAttribute("data-node-kind", kind);
-        node_1.setAttribute("data-display-address", displayAddress);
-      })], ofSeq_1(delay(() => append_2(depthValue>0?append_2([Doc.Element("span", [Attr.Create("class", "dynamic-actor-tree-connector-h"), Attr.Create("style", "position:absolute; left:-12px; top:50%; width:12px; border-top:1px solid #aeb8c8;"), OnAfterRender((node_1) => {
-        node_1.setAttribute("data-testid", "dynamic-actor-tree-connector");
-      })], [])], delay(() =>[Doc.Element("span", [Attr.Create("class", "dynamic-actor-tree-connector-v"), Attr.Create("style", "position:absolute; left:-12px; top:-5px; height:calc(100% + 5px); border-left:1px solid #aeb8c8;")], [])])):[], delay(() => append_2(length(children)>0?[Doc.Element("button", [Attr.Create("type", "button"), Attr.Create("title", isCollapsed?"Expand actor node":"Collapse actor node"), Attr.Create("style", "display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border:1px solid #7d92ad; background:#fff; color:#21354f; font-size:12px; line-height:16px; padding:0; margin-top:3px; cursor:pointer; font-family:Consolas, 'Cascadia Mono', monospace;"), Handler("click", () =>() => {
-        const current=collapsedIds.Get();
-        return collapsedIds.Set(containsId(id, current)?filter((value) => value!=id, current):current.concat([id]));
-      }), OnAfterRender((node_1) => {
-        node_1.setAttribute("data-testid", "dynamic-actor-tree-toggle");
-        node_1.setAttribute("aria-expanded", isCollapsed?"false":"true");
-      })], [Doc.TextNode(isCollapsed?"+":"-")])]:[Doc.Element("span", [Attr.Create("style", "display:inline-flex; width:18px; height:18px; margin-top:3px;"), OnAfterRender((node_1) => {
-        node_1.setAttribute("data-testid", "dynamic-actor-tree-toggle-placeholder");
-      })], [])], delay(() => append_2([renderStatusDot(nodeStatus(node))], delay(() => append_2([Doc.Element("span", [Attr.Create("class", "dynamic-actor-tree-label"), Attr.Create("title", isBlank_1(fullPath)?displayAddress:fullPath), Attr.Create("style", "white-space:nowrap; color:#172033; font-weight:600; overflow:visible; text-overflow:clip; font-family:Consolas, 'Cascadia Mono', monospace;")], [Doc.TextNode(displayAddress)])], delay(() => append_2([renderSmallPill(kind)], delay(() =>[renderStatusChip(nodeStatus(node))])))))))))))));
-      if(isCollapsed||depth>=24)_1=FSharpList.Empty;
-      else {
-        const x=ofArray(children);
-        _1=collect_2((renderNode_1(collapsed))(depth+1), x);
-      }
-      return FSharpList.Cons(_2, _1);
-    };
-  }
-  return Doc.Element("div", [Attr.Create("style", "border:1px solid #d8e2ef; background:#f8fafc; border-radius:6px; padding:8px 10px; overflow-x:scroll; overflow-y:auto; scrollbar-gutter:stable; max-height:430px;"), OnAfterRender((node) => {
-    node.setAttribute("data-testid", "dynamic-actor-tree-viewport");
-  })], [Doc.EmbedView(Map((collapsed) => {
-    const x=ofArray(roots);
-    const rows=collect_2((renderNode_1(collapsed))(0), x);
-    return rows.$==0?Doc.Element("div", [Attr.Create("style", "color:#667891; font-size:12px;")], [Doc.TextNode("No actor tree rows.")]):Doc.Concat(rows);
-  }, collapsedIds.View))]);
-}
-function renderGrid(groupNodes){
-  const headerCell=(label_1) => E("th", [Attr.Create("style", "text-align:left; padding:8px 10px; border-bottom:1px solid #d7e2ef; color:#53677f; font-size:11px; white-space:nowrap;")], [Doc.TextNode(label_1)]);
-  return Doc.Element("div", [Attr.Create("style", "overflow-x:auto; border:1px solid #d8e2ef; border-radius:6px; background:#fff;"), OnAfterRender((node) => {
-    node.setAttribute("data-testid", "dynamic-actor-grid");
-  })], [E("table", [Attr.Create("style", "border-collapse:collapse; min-width:980px; width:100%;")], [E("thead", [], [E("tr", [], [headerCell("Kind"), headerCell("Status"), headerCell("Address"), headerCell("Full path")])]), E("tbody", [], ofArray(map((node) => E("tr", [], [E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; white-space:nowrap;")], [Doc.TextNode(nodeKind(node))]), E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; white-space:nowrap;")], [renderStatusChip(nodeStatus(node))]), E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; font-family:Consolas, 'Cascadia Mono', monospace; font-size:12px; white-space:nowrap;")], [Doc.TextNode(nodeAddress(node))]), E("td", [Attr.Create("style", "padding:8px 10px; border-bottom:1px solid #edf2f8; font-family:Consolas, 'Cascadia Mono', monospace; font-size:12px; white-space:nowrap;")], [Doc.TextNode(nodeFullPath(node))])]), groupNodes)))])]);
-}
 function hasToken(token, value){
   return lower(value).indexOf(token)>=0;
 }
@@ -1103,7 +1131,7 @@ function pathSegments(path){
   return isBlank_1(path)?[]:SplitChars(path, ["/"], 1);
 }
 function joinPath(segments, count){
-  return count<=0?"":"/"+Join_1("/", take(count, segments));
+  return count<=0?"":"/"+Join_2("/", take(count, segments));
 }
 function makeActorTreeNode(id, parentId, label_1, fullPath, address, kind, status){
   return{
@@ -1166,6 +1194,10 @@ function Main_1(){
   if(!(loginRoot==null))mountLogin(loginRoot);
   else {
     if(!(doc_1().body==null))doc_1().body.setAttribute("data-server-reality-id", currentServerRealityId());
+    cleanCorrelationSnapshots();
+    setInterval(() => {
+      cleanCorrelationSnapshots();
+    }, 6*60*60*1000);
     const trimmed=TrimEnd(asText_2(globalThis.location.pathname), ["/"]);
     const path=isBlank_2(trimmed)?"/chat":trimmed;
     mountedPageElement=null;
@@ -1192,12 +1224,16 @@ function Main_1(){
         else if(path=="/management")_1=mountManagement(page);
         else if(path=="/chat")_1=mountChat(page);
         else {
-          const m=findAppendPage(path, pages_1);
-          if(m==null)_1=mountUnknownPage(page, path);
-          else {
-            const definition=m.$0;
-            _1=(mountedAppendPageResolved=true,mountedAppendPageDefinitionFingerprint=Some(appendPageDefinitionFingerprint(definition)),mountAppendPage(page, definition));
+          const m=findClientTopLevelPage(path);
+          if(m==null){
+            const m_1=findAppendPage(path, pages_1);
+            if(m_1==null)_1=mountUnknownPage(page, path);
+            else {
+              const definition=m_1.$0;
+              _1=(mountedAppendPageResolved=true,mountedAppendPageDefinitionFingerprint=Some(appendPageDefinitionFingerprint(definition)),mountAppendPage(page, definition));
+            }
           }
+          else _1=mountClientTopLevelPage(page, m.$0);
         }
         globalThis.setInterval(() => refreshAppendNav(path), 5000);
       }
@@ -1224,7 +1260,7 @@ function Main_1(){
       if(mounted){
         const nav=doc_1().getElementById("ptc-nav");
         if(!(nav==null))renderNav(nav, path, arrayOrEmpty_1(data_1.pages));
-        if(path!="/sets"&&path!="/actors"&&path!="/management"&&path!="/chat"){
+        if(path!="/sets"&&path!="/actors"&&path!="/management"&&path!="/chat"&&findClientTopLevelPage(path)==null){
           const _2=findAppendPage(path, arrayOrEmpty_1(data_1.pages));
           if(mountedPageElement!=null&&mountedPageElement.$==1){
             if(_2==null){
@@ -1451,7 +1487,7 @@ function syncWebSocketUrl(){
   return(location.protocol=="https:"?"wss:":"ws:")+"//"+location.host+"/sync/ws";
 }
 function appendPageRegistryStreamKey(){
-  return New_7("__append-page-registry", "append-page-registry", "__append-pages", ["__append-pages"]);
+  return New_8("__append-page-registry", "append-page-registry", "__append-pages", ["__append-pages"]);
 }
 function newRequestId(prefix){
   set_requestSeq(requestSeq()+1);
@@ -1503,19 +1539,19 @@ function appendPageDefinitionFingerprint(page){
   return concat_2("\u001e", map(asText_2, [page.pageId, page.tabId, page.path, page.title, page.setName, page.shape, page.description, page.keyPlaceholder, page.valuePlaceholder, page.defaultKey, concat_2("\u001f", arrayOrEmpty_1(page.tags))]));
 }
 function mountAppendPage(page, definition){
-  let currentLineageHealth, selected, selectedKeyJson, buckets, acceptedLiveValueIds, locallyHiddenKeyIds, pendingSelectKeyId, loadGeneration, visibleValueLimit, scrollValuesToBottomAfterNextRender, addKeyEditorOpen, addKeyMode, composerMode, ensureSelectedSubscription, replayPendingCommands, deleteAcceptedPendingAppends, rerenderAppendForm, rerenderAddKeyBuilder, renderedValueCardKeys, renderedValueCardValueIds, renderedValueCardElements, currentKeyMaxSequence, keyRegistryWsState, syncSocket, queuedSyncFrames, subscribedValueStream, keyRegistrySubscribed, keyRegistryTailRequested, pendingWsAppendIds, syncRepairScheduled, repairSyncAfterClose, replayingPending;
+  let currentLineageHealth, selected, selectedKeyJson, buckets, acceptedLiveValueIds, locallyHiddenKeyIds, pendingSelectKeyId, loadGeneration, visibleValueLimit, scrollValuesToBottomAfterNextRender, addKeyEditorOpen, addKeyMode, composerMode, formComposerHeight, ensureSelectedSubscription, replayPendingCommands, deleteAcceptedPendingAppends, rerenderAppendForm, rerenderAddKeyBuilder, renderedValueCardKeys, renderedValueCardValueIds, renderedValueCardElements, currentKeyMaxSequence, keyRegistryWsState, syncSocket, queuedSyncFrames, subscribedValueStream, keyRegistrySubscribed, keyRegistryTailRequested, pendingWsAppendIds, syncRepairScheduled, repairSyncAfterClose, replayingPending;
   page.className="page append-page";
   setData("tab-id", definition.tabId, setData("page-id", definition.pageId, setTestId_1("append-page-"+asText_2(definition.pageId), page)));
   const sameText=(left, right) => asText_2(left).toLowerCase()==asText_2(right).toLowerCase();
   const readsLegacy=sameText(definition.tabId, definition.pageId);
-  let currentLineage=New_8(definition.tabId, readsLegacy?"default":"fresh", readsLegacy?definition.pageId:"", readsLegacy, readsLegacy?"read-current-tab-and-legacy-page-streams":"read-current-tab-stream-only");
+  let currentLineage=New_9(definition.tabId, readsLegacy?"default":"fresh", readsLegacy?definition.pageId:"", readsLegacy, readsLegacy?"read-current-tab-and-legacy-page-streams":"read-current-tab-stream-only");
   const applyLineage=(lineage) => {
     const lineage_1=lineage==null?currentLineage:lineage;
     currentLineage=lineage_1;
     setData("lineage-read-repair-policy", lineage_1.readRepairPolicy, setData("lineage-reads-legacy", lineage_1.readsLegacyPageStreams?"true":"false", setData("lineage-legacy-page-id-alias", lineage_1.legacyPageIdAlias, setData("lineage-kind", lineage_1.lineageKind, setData("lineage-stream-page-id", lineage_1.streamPageId, page)))));
   };
   applyLineage(currentLineage);
-  const defaultLineageHealth=() => New_9(currentLineage.streamPageId, currentLineage.lineageKind, currentLineage.legacyPageIdAlias, currentLineage.readsLegacyPageStreams, currentLineage.readRepairPolicy, [], 0, [], 0);
+  const defaultLineageHealth=() => New_10(currentLineage.streamPageId, currentLineage.lineageKind, currentLineage.legacyPageIdAlias, currentLineage.readsLegacyPageStreams, currentLineage.readRepairPolicy, [], 0, [], 0);
   currentLineageHealth=defaultLineageHealth();
   selected="";
   selectedKeyJson="";
@@ -1529,6 +1565,7 @@ function mountAppendPage(page, definition){
   addKeyEditorOpen=false;
   addKeyMode="target";
   composerMode="plain";
+  formComposerHeight="";
   const isLocallyHiddenKeyId=(keyId) =>!isBlank_2(keyId)&&exists((hidden) => sameText(hidden, keyId), locallyHiddenKeyIds);
   const rememberLocallyHiddenKeyId=(keyId) => {
     if(!isBlank_2(keyId)&&!isLocallyHiddenKeyId(keyId))locallyHiddenKeyIds=locallyHiddenKeyIds.concat([keyId]);
@@ -1565,6 +1602,22 @@ function mountAppendPage(page, definition){
   values.appendChild(valuesControl);
   const form=setTestId_1("append-form", element_1("div", "append-form", null));
   const valueInput=setTestId_1("append-value-input", textarea("append-value-input", textOr("JSON value", definition.valuePlaceholder)));
+  valueInput.setAttribute("title", "\u6709\u9810\u8a2d prompt \u6642\u6309 Tab \u5e36\u5165\uff1b\u53f3\u4e0b\u89d2\u53ef\u62d6\u62c9\u9ad8\u5ea6");
+  valueInput.addEventListener("keydown", (event) => {
+    const composing=event.isComposing;
+    const m=tryAcceptPrompt(valueInput.value, definition.valuePlaceholder, event.key, event.shiftKey, event.ctrlKey, event.altKey, event.metaKey, composing);
+    if(m!=null&&m.$==1){
+      m.$0;
+      if(!valueInput.disabled&&!valueInput.readOnly){
+        const prompt=m.$0;
+        event.preventDefault();
+        valueInput.value=prompt;
+        return valueInput.setSelectionRange(prompt.length, prompt.length, "none");
+      }
+      else return null;
+    }
+    else return null;
+  });
   const directionInput=setTestId_1("append-direction", input_1("outbound-message"));
   const appendButton=setTestId_1("append-submit", button_1("primary", "Append"));
   const canAddKey=pageAclAllows(definition.pageId, "ptcs.target-key.add");
@@ -1703,7 +1756,7 @@ function mountAppendPage(page, definition){
     updateKeyRegistryHealth();
   };
   const writeCurrentSnapshot=() => {
-    const snapshot=New_11("ok", definition, length(buckets), fold((_3, _4) => Compare(_3, _4)===1?_3:_4, 0n, map((bucket) => bucket.maxSequence, buckets)), currentKeyMaxSequence, currentLineage, currentLineageHealth, buckets);
+    const snapshot=New_12("ok", definition, length(buckets), fold((_3, _4) => Compare(_3, _4)===1?_3:_4, 0n, map((bucket) => bucket.maxSequence, buckets)), currentKeyMaxSequence, currentLineage, currentLineageHealth, buckets);
     writeSnapshotWithWatermark(stateCacheKey(), snapshot, snapshot.maxSequence, appendPageValueCount(snapshot), "append-page-state");
     writeAppendPageKeyWatermark(snapshot);
   };
@@ -1933,7 +1986,7 @@ function mountAppendPage(page, definition){
         const a_1=bucket.maxSequence;
         const b_3=p[1];
         let _4=Compare(a_1, b_3)===1?a_1:b_3;
-        return New_12(bucket.keyId, bucket.keys, bucket.displayName, bucket.setName, _3, p[0], _4, bucket.updatedAtUtc, merged);
+        return New_13(bucket.keyId, bucket.keys, bucket.displayName, bucket.setName, _3, p[0], _4, bucket.updatedAtUtc, merged);
       }
       else return bucket;
     }, buckets);
@@ -1965,7 +2018,7 @@ function mountAppendPage(page, definition){
               const a_1=bucket_1.maxSequence;
               const b_1=p[1];
               let _4=Compare(a_1, b_1)===1?a_1:b_1;
-              return New_12(bucket_1.keyId, bucket_1.keys, bucket_1.displayName, bucket_1.setName, _3, minSequence>0n?minSequence:bucket_1.minSequence, _4, bucket_1.updatedAtUtc, merged);
+              return New_13(bucket_1.keyId, bucket_1.keys, bucket_1.displayName, bucket_1.setName, _3, minSequence>0n?minSequence:bucket_1.minSequence, _4, bucket_1.updatedAtUtc, merged);
             }
             else return bucket_1;
           }, buckets);
@@ -2007,7 +2060,7 @@ function mountAppendPage(page, definition){
         const a_1=backendBucket.maxSequence;
         const b_2=p[1];
         let _6=Compare(a_1, b_2)===1?a_1:b_2;
-        return New_12(backendBucket.keyId, backendBucket.keys, backendBucket.displayName, backendBucket.setName, _5, minSequence>0n?minSequence:backendBucket.minSequence, _6, textOr(backendBucket.updatedAtUtc, existing.updatedAtUtc), merged);
+        return New_13(backendBucket.keyId, backendBucket.keys, backendBucket.displayName, backendBucket.setName, _5, minSequence>0n?minSequence:backendBucket.minSequence, _6, textOr(backendBucket.updatedAtUtc, existing.updatedAtUtc), merged);
       }
       else return backendBucket;
     }, backendBuckets).concat(choose((existing) => {
@@ -2019,7 +2072,7 @@ function mountAppendPage(page, definition){
         const a=existing.valueCount;
         const b_1=length(pendingAcceptedValues);
         let _5=Compare(a, b_1)===1?a:b_1;
-        let _6=New_12(existing.keyId, existing.keys, existing.displayName, existing.setName, _5, p[0], p[1], existing.updatedAtUtc, pendingAcceptedValues);
+        let _6=New_13(existing.keyId, existing.keys, existing.displayName, existing.setName, _5, p[0], p[1], existing.updatedAtUtc, pendingAcceptedValues);
         return Some(_6);
       }
     }, filter((existing) =>!isLocallyHiddenKeyId(existing.keyId)&&!exists((backend) => sameText(backend.keyId, existing.keyId), backendBuckets), buckets))));
@@ -2143,12 +2196,12 @@ function mountAppendPage(page, definition){
     const m=tryFind((bucket_1) => bucket_1.keyId==selected, buckets);
     if(m==null){
       const keys=effectiveSelectedKeys();
-      return length(keys)===0?null:Some(New_12(appendPageKeyId(keys), keys, "", definition.setName, 0, 0n, 0n, "", []));
+      return length(keys)===0?null:Some(New_13(appendPageKeyId(keys), keys, "", definition.setName, 0, 0n, 0n, "", []));
     }
     else {
       const bucket=m.$0;
       const keys_1=effectiveSelectedKeys();
-      return Some(New_12(bucket.keyId, length(keys_1)>0?keys_1:bucket.keys, bucket.displayName, bucket.setName, bucket.valueCount, bucket.minSequence, bucket.maxSequence, bucket.updatedAtUtc, bucket.values));
+      return Some(New_13(bucket.keyId, length(keys_1)>0?keys_1:bucket.keys, bucket.displayName, bucket.setName, bucket.valueCount, bucket.minSequence, bucket.maxSequence, bucket.updatedAtUtc, bucket.values));
     }
   };
   deleteAcceptedPendingAppends=(bucket) =>(acceptedValues) => {
@@ -2183,7 +2236,7 @@ function mountAppendPage(page, definition){
     }
     else return null;
   };
-  const streamKeyFor=(bucket) => New_7(definition.tabId, definition.shape, definition.setName, arrayOrEmpty_1(bucket.keys));
+  const streamKeyFor=(bucket) => New_8(definition.tabId, definition.shape, definition.setName, arrayOrEmpty_1(bucket.keys));
   const handleSyncEvent=(source, event) => {
     let o, updated, _3, o_1;
     if(!(event==null)){
@@ -2214,10 +2267,10 @@ function mountAppendPage(page, definition){
               const filterText=currentFilterText();
               if((isBlank_2(filterText)||exists((key) => asText_2(key).toLowerCase().indexOf(filterText.toLowerCase())!=-1, arrayOrEmpty_1(_4)))&&!isLocallyHiddenKeyId(keyId)){
                 const m_2=tryFind((bucket_1) => sameText(bucket_1.keyId, keyId), buckets);
-                if(m_2==null)updated=New_12(keyId, _4, _5, definition.setName, 0, 0n, 0n, asText_2(event.createdAtUtc), []);
+                if(m_2==null)updated=New_13(keyId, _4, _5, definition.setName, 0, 0n, 0n, asText_2(event.createdAtUtc), []);
                 else {
                   const existing=m_2.$0;
-                  updated=New_12(existing.keyId, _4, textOr(existing.displayName, _5), definition.setName, existing.valueCount, existing.minSequence, existing.maxSequence, textOr(existing.updatedAtUtc, event.createdAtUtc), existing.values);
+                  updated=New_13(existing.keyId, _4, textOr(existing.displayName, _5), definition.setName, existing.valueCount, existing.minSequence, existing.maxSequence, textOr(existing.updatedAtUtc, event.createdAtUtc), existing.values);
                 }
                 _3=(buckets=sortAppendPageBuckets(filter((bucket_1) =>!sameText(bucket_1.keyId, keyId), buckets).concat([updated])),sameText(pendingSelectKeyId, keyId)?selectBucketKeys(_4)?void(pendingSelectKeyId=""):null:isBlank_2(selected)||!exists((bucket_1) => sameText(bucket_1.keyId, selected), buckets)?(selected=keyId,selectedKeyJson=keysAsJson(_4),void(newKeyInput.value=selectedKeyJson)):null);
               }
@@ -2354,13 +2407,13 @@ function mountAppendPage(page, definition){
                         const a_1=bucket_1.maxSequence;
                         const b_1=p_1[1];
                         let _7=Compare(a_1, b_1)===1?a_1:b_1;
-                        return New_12(bucket_1.keyId, keys, bucket_1.displayName, bucket_1.setName, _6, minSequence>0n?minSequence:bucket_1.minSequence, _7, textOr(bucket_1.updatedAtUtc, value.createdAtUtc), merged);
+                        return New_13(bucket_1.keyId, keys, bucket_1.displayName, bucket_1.setName, _6, minSequence>0n?minSequence:bucket_1.minSequence, _7, textOr(bucket_1.updatedAtUtc, value.createdAtUtc), merged);
                       }
                       else return bucket_1;
                     }, buckets);
                     if(!matched){
                       const p=sequenceBounds(incoming);
-                      const bucket=New_12(keyId, keys, "", definition.setName, length(incoming), p[0], p[1], asText_2(value.createdAtUtc), incoming);
+                      const bucket=New_13(keyId, keys, "", definition.setName, length(incoming), p[0], p[1], asText_2(value.createdAtUtc), incoming);
                       _5=void(buckets=sortAppendPageBuckets(buckets.concat([bucket])));
                     }
                     else _5=null;
@@ -2420,7 +2473,7 @@ function mountAppendPage(page, definition){
   }
   const subscribeKeyRegistry=() => {
     const streamPageId=textOr(definition.pageId, definition.tabId);
-    const streamKey=New_7(streamPageId, "append-page-key-registry", definition.setName, ["__append-page-keys", streamPageId]);
+    const streamKey=New_8(streamPageId, "append-page-key-registry", definition.setName, ["__append-page-keys", streamPageId]);
     if(!keyRegistrySubscribed){
       keyRegistrySubscribed=true;
       setKeyRegistryWsState("subscribing");
@@ -2471,7 +2524,7 @@ function mountAppendPage(page, definition){
       if(length(submittedKeys)>0)pendingSelectKeyId=appendPageKeyId(submittedKeys);
       else null;
       const displayName_1=Trim(asText_2(displayName));
-      const request_1=New_14(definition.pageId, keyJson, addKeyMode, displayName_1);
+      const request_1=New_15(definition.pageId, keyJson, addKeyMode, displayName_1);
       const pendingId=rememberPending("append-page-add-key", definition.pageId, "/pages/api/add-key", request_1);
       refreshPendingState();
       setStatus(status, "Adding key; pending command saved in browser DB");
@@ -2500,11 +2553,11 @@ function mountAppendPage(page, definition){
     }
   };
   const appendValue=() => {
-    const request_1=New_13(definition.pageId, selectedKeyJson, Trim(valueInput.value), Trim(directionInput.value), ["web-append"]);
+    const request_1=New_14(definition.pageId, selectedKeyJson, Trim(valueInput.value), Trim(directionInput.value), ["web-append"]);
     if(isBlank_2(request_1.keyJson))setStatus(workState, "Select or add a key first");
     else if(isBlank_2(request_1.valueText))setStatus(workState, "Value text is required");
     else if(isActorArguPage(definition)){
-      const request_2=New_15(definition.pageId, request_1.keyJson, request_1.valueText, ["web-append", "actor-argu"]);
+      const request_2=New_16(definition.pageId, request_1.keyJson, request_1.valueText, ["web-append", "actor-argu"]);
       const m=selectedBucket();
       if(m!=null&&m.$==1){
         const bucket=m.$0;
@@ -2513,7 +2566,7 @@ function mountAppendPage(page, definition){
         if(isBlank_2(actorAddress))setStatus(workState, "Actor address key is required");
         else {
           const pendingId=rememberPending("actor-argu-send", definition.pageId, "/pages/api/actor-argu/send", request_2);
-          const wsRequest=New_18("actor-argu", pendingId, definition.pageId, definition.title, definition.setName, streamKeyFor(bucket), actorAddress, request_2.rawArgu, definition.shape, ofSeq(delay(() => append_2(arrayOrEmpty_1(definition.tags), delay(() => append_2(arrayOrEmpty_1(request_2.tags), delay(() => append_2(["page:"+asText_2(definition.pageId)], delay(() => append_2(["tab:"+asText_2(definition.tabId)], delay(() =>["shape:"+asText_2(definition.shape)])))))))))), browserId, definition.tabId);
+          const wsRequest=New_19("actor-argu", pendingId, definition.pageId, definition.title, definition.setName, streamKeyFor(bucket), actorAddress, request_2.rawArgu, definition.shape, ofSeq(delay(() => append_2(arrayOrEmpty_1(definition.tags), delay(() => append_2(arrayOrEmpty_1(request_2.tags), delay(() => append_2(["page:"+asText_2(definition.pageId)], delay(() => append_2(["tab:"+asText_2(definition.tabId)], delay(() =>["shape:"+asText_2(definition.shape)])))))))))), browserId, definition.tabId);
           pendingWsAppendIds=pendingWsAppendIds.concat([pendingId]);
           refreshPendingState();
           setStatus(workState, "Sending through WebSocket; pending command saved in browser DB");
@@ -2529,7 +2582,7 @@ function mountAppendPage(page, definition){
       if(m_1!=null&&m_1.$==1){
         const bucket_1=m_1.$0;
         const pendingId_1=rememberPending("append-page-append-value", definition.pageId, "/pages/api/append", request_1);
-        const wsRequest_1=New_20("append", pendingId_1, streamKeyFor(bucket_1), request_1.valueText, "append-page.value", definition.shape, pendingId_1, ofSeq(delay(() => append_2(arrayOrEmpty_1(definition.tags), delay(() => append_2(arrayOrEmpty_1(request_1.tags), delay(() => append_2(["page:"+asText_2(definition.pageId)], delay(() => append_2(["tab:"+asText_2(definition.tabId)], delay(() =>["shape:"+asText_2(definition.shape)])))))))))), browserId, definition.tabId);
+        const wsRequest_1=New_21("append", pendingId_1, streamKeyFor(bucket_1), request_1.valueText, "append-page.value", definition.shape, pendingId_1, ofSeq(delay(() => append_2(arrayOrEmpty_1(definition.tags), delay(() => append_2(arrayOrEmpty_1(request_1.tags), delay(() => append_2(["page:"+asText_2(definition.pageId)], delay(() => append_2(["tab:"+asText_2(definition.tabId)], delay(() =>["shape:"+asText_2(definition.shape)])))))))))), browserId, definition.tabId);
         pendingWsAppendIds=pendingWsAppendIds.concat([pendingId_1]);
         refreshPendingState();
         setStatus(workState, "Appending through WebSocket; pending command saved in browser DB");
@@ -2544,7 +2597,7 @@ function mountAppendPage(page, definition){
       if(m_2!=null&&m_2.$==1){
         const bucket_2=m_2.$0;
         const pendingId_2=rememberPending("append-page-append-value", definition.pageId, "/pages/api/append", request_1);
-        const wsRequest_2=New_19("append-page", pendingId_2, definition.pageId, definition.title, definition.setName, streamKeyFor(bucket_2), request_1.keyJson, request_1.valueText, request_1.direction, definition.shape, pendingId_2, ofSeq(delay(() => append_2(arrayOrEmpty_1(definition.tags), delay(() => append_2(arrayOrEmpty_1(request_1.tags), delay(() => append_2(["page:"+asText_2(definition.pageId)], delay(() => append_2(["tab:"+asText_2(definition.tabId)], delay(() =>["shape:"+asText_2(definition.shape)])))))))))), browserId, definition.tabId);
+        const wsRequest_2=New_20("append-page", pendingId_2, definition.pageId, definition.title, definition.setName, streamKeyFor(bucket_2), request_1.keyJson, request_1.valueText, request_1.direction, definition.shape, pendingId_2, ofSeq(delay(() => append_2(arrayOrEmpty_1(definition.tags), delay(() => append_2(arrayOrEmpty_1(request_1.tags), delay(() => append_2(["page:"+asText_2(definition.pageId)], delay(() => append_2(["tab:"+asText_2(definition.tabId)], delay(() =>["shape:"+asText_2(definition.shape)])))))))))), browserId, definition.tabId);
         pendingWsAppendIds=pendingWsAppendIds.concat([pendingId_2]);
         refreshPendingState();
         setStatus(workState, "Appending through WebSocket; pending command saved in browser DB");
@@ -2611,6 +2664,8 @@ function mountAppendPage(page, definition){
     const setComposerMode=(nextMode) => {
       const normalized=sameText(asText_2(nextMode), "form")?"form":"plain";
       if(!sameText(composerMode, normalized)){
+        sameText(composerMode, "form")?formComposerHeight=form.style.height:void 0;
+        form.style.height=normalized=="form"?formComposerHeight:"";
         composerMode=normalized;
         rerenderAppendForm();
       }
@@ -2707,9 +2762,7 @@ function mountAppendPage(page, definition){
                 else _4=void 0;
                 finishOne();
               });
-            }, () => {
-              finishOne();
-            });
+            }, () => finishOne());
           }, mine);
         }
       });
@@ -2733,7 +2786,7 @@ function mountAppendPage(page, definition){
     const removedKeyId=effectiveSelectedKeyId();
     if(isBlank_2(removedKeyId))setStatus(status, "Select a key first");
     else {
-      const request_1=New_17(definition.pageId, removedKeyId);
+      const request_1=New_18(definition.pageId, removedKeyId);
       const pendingId=rememberPending("append-page-remove-key", definition.pageId, "/pages/api/remove-key", request_1);
       refreshPendingState();
       setStatus(status, "Removing key; pending command saved in browser DB");
@@ -2755,7 +2808,7 @@ function mountAppendPage(page, definition){
       });
     }
   }),removePageButton.addEventListener("click", () => {
-    const request_1=New_16(definition.pageId);
+    const request_1=New_17(definition.pageId);
     const pendingId=rememberPending("append-page-remove-page", definition.pageId, "/pages/api/remove-page", request_1);
     refreshPendingState();
     setStatus(status, "Removing page; pending command saved in browser DB");
@@ -2773,47 +2826,65 @@ function mountAppendPage(page, definition){
   let _2=_1;
   _2;
 }
+function findClientTopLevelPage(path){
+  const normalizedPath=TrimEnd(asText_2(path), ["/"]);
+  return tryFind((page) => normalizedPath==TrimEnd(asText_2(page.path), ["/"]), manifestTopLevelPages());
+}
 function renderNav(nav, activePath, pages){
-  clear(nav);
-  iter((_1) => {
-    const href=_1[0];
-    const label_1=_1[1];
-    const x=setHref(href, element_1("a", isCurrentPage(activePath, href)?"nav-link active":"nav-link", label_1));
-    let _2=setTestId_1("nav-"+label_1.toLowerCase(), x);
-    nav.appendChild(_2);
-  }, staticNavigationDestinations());
-  iter((page) => {
-    const href=pagePath(page);
-    const x=setHref(href, element_1("a", isCurrentPage(activePath, href)?"nav-link active":"nav-link", null));
-    let _1=setTestId_1("nav-append-page-"+asText_2(page.pageId), x);
-    let _2=setData("page-id", page.pageId, _1);
-    const link=setData("shape", page.shape, _2);
-    const x_1=element_1("span", "nav-type-badge "+pageTypeClass(page), pageTypeBadge(page));
-    const badge=setTestId_1("nav-type-badge-append-page-"+asText_2(page.pageId), x_1);
-    badge.setAttribute("title", pageTypeLabel(page));
-    badge.setAttribute("aria-label", pageTypeLabel(page));
-    const x_2=button_1("nav-close", "x");
-    const closeButton=setTestId_1("nav-close-append-page-"+asText_2(page.pageId), x_2);
-    closeButton.setAttribute("aria-label", "Remove page "+pageTitle(page));
-    closeButton.setAttribute("title", "Remove page");
-    closeButton.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      closeButton.setAttribute("disabled", "disabled");
-      return postJson_2("/pages/api/remove-page", New_16(page.pageId), (reply) => {
-        writeAppendPagesDefinitions(reply);
-        isCurrentPage(activePath, href)?globalThis.location.assign("/chat"):renderNav(nav, activePath, reply.pages);
-      }, (error) => {
-        closeButton.removeAttribute("disabled");
-        closeButton.textContent="!";
-        closeButton.setAttribute("title", "Remove page failed: "+error);
+  const pages_1=arrayOrEmpty_1(pages);
+  const destinations=navigationDestinations();
+  const presentation=JSON.stringify(ofSeq(delay(() => append_2([[activePath]], delay(() => append_2(collect_1((m) =>[["static", m[0], m[1]]], destinations), delay(() => map_1((page) =>["page", asText_2(page.pageId), pagePath(page), pageTitle(page), asText_2(page.shape), pageTypeBadge(page), pageTypeClass(page), pageTypeLabel(page)], pages_1))))))));
+  if(nav.getAttribute("data-navigation-presentation")!=presentation){
+    clear(nav);
+    iter((_1) => {
+      let _2;
+      const href=_1[0];
+      const label_1=_1[1];
+      const x=setHref(href, element_1("a", isCurrentPage(activePath, href)?"nav-link active":"nav-link", label_1));
+      const link=setTestId_1("nav-"+label_1.toLowerCase(), x);
+      const m=findClientTopLevelPage(href);
+      if(m==null)_2=null;
+      else {
+        const page=m.$0;
+        _2=void setData("page-id", page.pageId, setData("extension-id", page.extensionId, link));
+      }
+      nav.appendChild(link);
+    }, destinations);
+    iter((page) => {
+      const href=pagePath(page);
+      const x=setHref(href, element_1("a", isCurrentPage(activePath, href)?"nav-link active":"nav-link", null));
+      let _1=setTestId_1("nav-append-page-"+asText_2(page.pageId), x);
+      let _2=setData("page-id", page.pageId, _1);
+      const link=setData("shape", page.shape, _2);
+      const x_1=element_1("span", "nav-type-badge "+pageTypeClass(page), pageTypeBadge(page));
+      const badge=setTestId_1("nav-type-badge-append-page-"+asText_2(page.pageId), x_1);
+      badge.setAttribute("title", pageTypeLabel(page));
+      badge.setAttribute("aria-label", pageTypeLabel(page));
+      const x_2=button_1("nav-close", "x");
+      const closeButton=setTestId_1("nav-close-append-page-"+asText_2(page.pageId), x_2);
+      closeButton.setAttribute("aria-label", "Remove page "+pageTitle(page));
+      closeButton.setAttribute("title", "Remove page");
+      closeButton.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeButton.setAttribute("disabled", "disabled");
+        return postJson_2("/pages/api/remove-page", New_17(page.pageId), (reply) => {
+          writeAppendPagesDefinitions(reply);
+          isCurrentPage(activePath, href)?globalThis.location.assign("/chat"):renderNav(nav, activePath, reply.pages);
+        }, (error) => {
+          closeButton.removeAttribute("disabled");
+          closeButton.textContent="!";
+          closeButton.setAttribute("title", "Remove page failed: "+error);
+        });
       });
-    });
-    append_1(link, [badge, element_1("span", "nav-title", pageTitle(page)), closeButton]);
-    nav.appendChild(link);
-  }, arrayOrEmpty_1(pages));
-  const jump=doc_1().getElementById("ptc-tab-jump");
-  if(!(jump==null))renderTabJumpOptions(jump, activePath, staticNavigationDestinations().concat(map((page) =>[pagePath(page), pageTitle(page)], arrayOrEmpty_1(pages))));
+      append_1(link, [badge, element_1("span", "nav-title", pageTitle(page)), closeButton]);
+      nav.appendChild(link);
+    }, arrayOrEmpty_1(pages_1));
+    const jump=doc_1().getElementById("ptc-tab-jump");
+    if(!(jump==null))renderTabJumpOptions(jump, activePath, destinations.concat(map((page) =>[pagePath(page), pageTitle(page)], arrayOrEmpty_1(pages_1))));
+    nav.setAttribute("data-navigation-presentation", presentation);
+  }
+  else void 0;
 }
 function shell(activePath, pages){
   const app=element_1("div", "app", null);
@@ -2847,7 +2918,7 @@ function shell(activePath, pages){
   navJumpSelect.addEventListener("keydown", (event) => event.key=="Enter"?(event.preventDefault(),activateSelectedTab()):null);
   append_1(brandCluster, [element_1("div", "brand", currentProductLabel()), registryHealth]);
   renderNav(nav, activePath, pages);
-  renderTabJumpOptions(navJumpSelect, activePath, staticNavigationDestinations().concat(map((page_1) =>[pagePath(page_1), pageTitle(page_1)], arrayOrEmpty_1(pages))));
+  renderTabJumpOptions(navJumpSelect, activePath, navigationDestinations().concat(map((page_1) =>[pagePath(page_1), pageTitle(page_1)], arrayOrEmpty_1(pages))));
   const userActions=element_1("div", "topbar-user-actions", null);
   const viewAs=renderViewAsControl();
   const x=element_1("a", "logout", "Logout");
@@ -2857,8 +2928,8 @@ function shell(activePath, pages){
   append_1(navJump, [navJumpSelect, navJumpGo]);
   append_1(navShell, [navJump, navViewport, navBack, navForward]);
   append_1(userActions, [viewAs, logout]);
-  append_1(topRow, [brandCluster, userActions]);
-  append_1(top, [topRow, create_1, navShell]);
+  append_1(topRow, [brandCluster, create_1, userActions]);
+  append_1(top, [topRow, navShell]);
   append_1(app, [top, page]);
   return[app, page];
 }
@@ -2870,7 +2941,7 @@ function setMain(node){
   }
 }
 function mountSets(page){
-  let selected, buckets, syncSocket, queuedSyncFrames, subscribedStreams, tailRequestedStreams, registryTailRequested, ensureSetsSubscriptions, loadGeneration, hiddenSetStreams, batchingSetSyncEvents;
+  let selected, buckets, cleanupSummary, syncSocket, queuedSyncFrames, subscribedStreams, tailRequestedStreams, registryTailRequested, ensureSetsSubscriptions, loadGeneration, hiddenSetStreams, batchingSetSyncEvents;
   page.className="page sets-grid";
   selected="";
   buckets=[];
@@ -2887,6 +2958,10 @@ function mountSets(page){
   const keyFilter=input_1("key contains");
   const setFilter=input_1("set name");
   const status=element_1("div", "state", "Loading sets");
+  cleanupSummary="";
+  const setSetsStatus=(message) => {
+    setStatus(status, cleanupSummary==""?message:message+" · "+cleanupSummary);
+  };
   const list=element_1("div", "list", null);
   const work=element_1("section", "work", null);
   append_1(actionMenu, [reloadAction, cleanNoShowAction, cleanParticipantsAction]);
@@ -2907,7 +2982,7 @@ function mountSets(page){
   const maxSidebarBuckets=200;
   const sameText=(left, right) => asText_2(left).toLowerCase()==asText_2(right).toLowerCase();
   const streamIdentity=(streamKey) => concat_2("\n", [asText_2(streamKey.pageId), asText_2(streamKey.mode), asText_2(streamKey.setName), concat_2("\u001f", arrayOrEmpty_1(streamKey.keys))]);
-  const setValueStreamKey=(pageId, mode, setName, keys) => New_7(asText_2(pageId), textOr("set", mode), asText_2(setName), arrayOrEmpty_1(keys));
+  const setValueStreamKey=(pageId, mode, setName, keys) => New_8(asText_2(pageId), textOr("set", mode), asText_2(setName), arrayOrEmpty_1(keys));
   const setKeyId=(setName, keys) => asText_2(setName)+"::"+concat_2(" + ", arrayOrEmpty_1(keys));
   const forgetHidden=(keyId) => {
     hiddenSetStreams=filter((_1) =>!sameText(_1[0], keyId), hiddenSetStreams);
@@ -2933,8 +3008,8 @@ function mountSets(page){
   };
   const sortSetBuckets=(rows) => sortBy((bucket) =>[asText_2(bucket.setName), asText_2(bucket.keyId)], arrayOrEmpty_1(rows));
   const writeSetsCache=() => {
-    const snapshot=New_22(fold((_1, _2) => Compare(_1, _2)===1?_1:_2, 0n, map((bucket) => bucket==null?0n:bucket.maxSequence, buckets)), buckets);
-    writeSnapshotWithWatermark(currentCacheKey(), snapshot, snapshot.maxSequence, setValueCount(snapshot.buckets), "sets-state-v2");
+    const snapshot=New_6(fold((_1, _2) => Compare(_1, _2)===1?_1:_2, 0n, map((bucket) => bucket==null?0n:bucket.maxSequence, buckets)), buckets);
+    writeSetsSnapshot(currentCacheKey(), snapshot);
   };
   function renderList(){
     clear(list);
@@ -2986,7 +3061,7 @@ function mountSets(page){
   const applySnapshot=(source, data) => {
     buckets=arrayOrEmpty_1(data.buckets);
     (isBlank_2(selected)||!exists((bucket) => bucket.keyId==selected, buckets))&&length(buckets)>0?selected=get(buckets, 0).keyId:length(buckets)===0?selected="":void 0;
-    length(buckets)>maxSidebarBuckets?setStatus(status, "Loaded "+String(length(buckets))+" "+String(source)+" bucket(s); showing "+String(maxSidebarBuckets)+". Use filters to narrow the list."):setStatus(status, "Loaded "+String(length(buckets))+" "+String(source)+" bucket(s)");
+    length(buckets)>maxSidebarBuckets?setSetsStatus("Loaded "+String(length(buckets))+" "+String(source)+" bucket(s); showing "+String(maxSidebarBuckets)+". Use filters to narrow the list."):setSetsStatus("Loaded "+String(length(buckets))+" "+String(source)+" bucket(s)");
     renderList();
     renderDetail();
     return ensureSetsSubscriptions();
@@ -3014,15 +3089,15 @@ function mountSets(page){
           ensureSetsSubscriptions();
         }
       }
-      else if(a.$0,generation===loadGeneration)applySnapshot("cached", a.$0);
+      else if(a.$0,generation===loadGeneration)applySnapshot("cached", withoutCorrelations(a.$0));
     });
     getJson("/sets/api/state?"+concat_2("&", ofSeq(parts)), (data) => {
       if(generation===loadGeneration){
-        writeSnapshotWithWatermark(cacheKey_1, data, data.maxSequence, setValueCount(data.buckets), "sets-state-v2");
+        writeSetsSnapshot(cacheKey_1, data);
         applySnapshot("backend", data);
       }
     }, (error) => {
-      if(generation===loadGeneration)setStatus(status, error);
+      if(generation===loadGeneration)setSetsStatus(error);
     });
   };
   const closeActionPool=() => {
@@ -3100,7 +3175,7 @@ function mountSets(page){
       socket_1.onmessage=(event) => handleSyncMessage(String(event.data));
       socket_1.onerror=() => {
         setWsState("error");
-        return setStatus(status, "WebSocket sets sync error");
+        return setSetsStatus("WebSocket sets sync error");
       };
       socket_1.onclose=() => {
         syncSocket=null;
@@ -3153,7 +3228,7 @@ function mountSets(page){
             if(filtersAccept(setName_1, keys_1)&&eventIsVisibleAfterTombstone(keyId_2, event.createdAtUtc)){
               forgetHidden(keyId_2);
               if(!exists((bucket) => sameText(bucket.keyId, keyId_2), buckets)){
-                buckets=sortSetBuckets(buckets.concat([New_21(keyId_2, setName_1, keys_1, 0, event.sequence, asText_2(event.createdAtUtc), [])]));
+                buckets=sortSetBuckets(buckets.concat([New_22(keyId_2, setName_1, keys_1, 0, event.sequence, asText_2(event.createdAtUtc), [])]));
                 isBlank_2(selected)?selected=keyId_2:void 0;
                 !batchingSetSyncEvents?(renderList(),renderDetail(),writeSetsCache()):void 0;
               }
@@ -3185,7 +3260,7 @@ function mountSets(page){
               renderDetail();
               writeSetsCache();
             }
-            setStatus(status, "Hidden set stream "+keyId_2);
+            setSetsStatus("Hidden set stream "+keyId_2);
           }, tryReadSetRegistries(event));
           break;
         case"set":
@@ -3200,7 +3275,7 @@ function mountSets(page){
                 const value=New_23(textOr(event.eventId, event.sourceId), arrayOrEmpty_1(event.streamKey.keys), asText_2(event.createdAtUtc), asText_2(event.payload), arrayOrEmpty_1(event.tags));
                 const keyId_1=setKeyId(setName, keys);
                 const m_1=tryFind((bucket) => sameText(bucket.keyId, keyId_1), buckets);
-                if(m_1==null)updated=New_21(keyId_1, setName, keys, 1, event.sequence, asText_2(event.createdAtUtc), [value]);
+                if(m_1==null)updated=New_22(keyId_1, setName, keys, 1, event.sequence, asText_2(event.createdAtUtc), [value]);
                 else {
                   const existing=m_1.$0;
                   const existingValues=arrayOrEmpty_1(existing.values);
@@ -3217,7 +3292,7 @@ function mountSets(page){
                   const a_1=existing.maxSequence;
                   const b_1=event.sequence;
                   let _3=Compare(a_1, b_1)===1?a_1:b_1;
-                  updated=New_21(existing.keyId, existing.setName, existing.keys, _1, _3, textOr(existing.updatedAtUtc, event.createdAtUtc), mergedValues);
+                  updated=New_22(existing.keyId, existing.setName, existing.keys, _1, _3, textOr(existing.updatedAtUtc, event.createdAtUtc), mergedValues);
                 }
                 buckets=sortSetBuckets(filter((bucket) =>!sameText(bucket.keyId, keyId_1), buckets).concat([updated]));
                 selected=keyId_1;
@@ -3227,7 +3302,7 @@ function mountSets(page){
                   writeSetsCache();
                   ensureSetsSubscriptions();
                 }
-                setStatus(status, "Synced set event "+value.valueId);
+                setSetsStatus("Synced set event "+value.valueId);
               }
               else null;
             }
@@ -3269,7 +3344,7 @@ function mountSets(page){
           ensureSetsSubscriptions();
           break;
         case 3:
-          setStatus(status, "WebSocket sets sync error: "+asText_2(response.error));
+          setSetsStatus("WebSocket sets sync error: "+asText_2(response.error));
           break;
         case 4:
           null;
@@ -3277,11 +3352,11 @@ function mountSets(page){
       }
     }
     catch(error){
-      setStatus(status, "WebSocket sets sync parse failed: "+errorMessage_2(error));
+      setSetsStatus("WebSocket sets sync parse failed: "+errorMessage_2(error));
     }
   }
   ensureSetsSubscriptions=() => {
-    const registryKey=New_7("__set-registry", "set-registry", "__sets", ["__sets"]);
+    const registryKey=New_8("__set-registry", "set-registry", "__sets", ["__sets"]);
     subscribeStream(registryKey);
     if(!registryTailRequested){
       registryTailRequested=true;
@@ -3294,24 +3369,63 @@ function mountSets(page){
     return load();
   });
   cleanNoShowAction.addEventListener("click", () => {
+    let hidden, purged, retained, events, objects, bytes;
     closeActionPool();
-    setStatus(status, "Cleaning no-show actor set streams");
-    return postJson_2("/sets/api/clean-no-show-actors", New_24("browser-action"), (reply) => {
-      deleteSnapshotsByPrefix(cacheKey("sets-state-v2", FSharpList.Empty), () => {
+    cleanupSummary="";
+    const cleanupCachePrefix=cacheKey("sets-state-v2", FSharpList.Empty);
+    hidden=0;
+    purged=0;
+    retained=0;
+    const readCount=(value) => Equals(typeof value, "number")?value>=0&&value<=9007199254740991&&Math.floor(value)===value?Some(value):null:null;
+    events=0;
+    objects=0;
+    bytes=0;
+    const finish=(summary) => {
+      cleanupSummary=summary;
+      deleteSnapshotsByPrefix(cleanupCachePrefix, () => {
         subscribedStreams=[];
         tailRequestedStreams=[];
         registryTailRequested=false;
-        setData("ws-stream-count", String(length(subscribedStreams)), page);
-        setStatus(status, "Cleaned "+String(reply.hiddenCount)+" no-show actor stream(s)");
+        setData("ws-stream-count", "0", page);
         load();
+        setSetsStatus("\u6e05\u7406\u5831\u544a");
       });
-    }, (error) => {
-      setStatus(status, "CleanAllNoShow Actors failed: "+error);
-    });
+    };
+    function run(batch, after){
+      if(cacheKey("sets-state-v2", FSharpList.Empty)!=cleanupCachePrefix)return finish("Server reality \u5df2\u8b8a\u66f4\uff0c\u505c\u6b62\u63a5\u7e8c\uff1b\u672c\u6b21\u5df2\u78ba\u8a8d "+String(events)+" records\uff0f"+String(objects)+" files\uff0f"+String(bytes)+" bytes");
+      else {
+        setSetsStatus("\u6e05\u7406 actor sets\uff1a\u7b2c "+String(batch)+" \u6279");
+        const o=after==null?null:Some("&afterNodeId="+encodeURIComponent(after.$0));
+        let _1=o==null?"":o.$0;
+        let _2="/sets/api/clean-no-show-actors?mode=execute"+_1;
+        return postJson_2(_2, New_24("browser-action"), (reply) => {
+          hidden=hidden+reply.hiddenCount;
+          purged=purged+reply.purgedStreamCount;
+          retained=retained+reply.retainedCount;
+          const removedEvents=readCount(reply.removedEventCount);
+          const removedObjects=readCount(reply.removedStorageObjectCount);
+          const removedBytes=readCount(reply.removedStorageBytes);
+          const unknownObjects=readCount(reply.unknownObjectCount);
+          events=events+(removedEvents==null?0:removedEvents.$0);
+          objects=objects+(removedObjects==null?0:removedObjects.$0);
+          bytes=bytes+(removedBytes==null?0:removedBytes.$0);
+          const summary="\u5df2\u78ba\u8a8d\u56de\u6536 "+String(purged)+" sets\uff0f"+String(events)+" records\uff0f"+String(objects)+" files\uff0f"+String(bytes)+" bytes\uff1b\u65b0\u589e\u96b1\u85cf "+String(hidden)+"\u3001\u653f\u7b56\u4fdd\u7559 "+String(retained);
+          if(reply.status!="ok"||removedEvents==null||removedObjects==null||removedBytes==null||!Equals(unknownObjects, Some(0))||!isBlank_2(reply.operationId)&&(!reply.durable||reply.receiptState!="Completed"))finish(summary+"\uff1b\u672a\u5b8c\u6210\uff0f\u6548\u679c\u672a\u77e5\uff0c\u5148\u67e5 operation "+textOr("unavailable", reply.operationId));
+          else {
+            const m=asText_2(reply.nextAfterNodeId);
+            if(!isBlank_2(m)&&batch<32)run(batch+1, Some(m));
+            else finish(summary+("\uff1b\u5c1a\u5f85\u6aa2\u67e5 "+String(reply.remainingNodeCount)));
+          }
+        }, () => {
+          finish("\u6e05\u7406 request \u672a\u5b8c\u6210\uff1b\u5df2\u78ba\u8a8d "+String(events)+" records\uff0f"+String(objects)+" files\uff0f"+String(bytes)+" bytes\uff0c\u5148\u67e5 server operation \u518d\u91cd\u8a66");
+        });
+      }
+    }
+    run(1, null);
   });
   cleanParticipantsAction.addEventListener("click", () => {
     closeActionPool();
-    setStatus(status, "Cleaning inactive participant collections");
+    setSetsStatus("Cleaning inactive participant collections");
     postJson_2("/sets/api/clean-inactive-participant-collections", New_24("browser-action"), (reply) => {
       deleteSnapshotsByPrefix(cacheKey("sets-state-v2", FSharpList.Empty), () => {
         subscribedStreams=[];
@@ -3322,7 +3436,7 @@ function mountSets(page){
         load();
       });
     }, (error) => {
-      setStatus(status, "Clean Inactive Participant Collections failed: "+error);
+      setSetsStatus("Clean Inactive Participant Collections failed: "+error);
     });
   });
   keyFilter.addEventListener("input", load);
@@ -3480,13 +3594,12 @@ function mountActors(page){
   const collapsedTreeNodes=new HashSet("New_3");
   disposed=false;
   socketGeneration=0;
-  const actorRegistryStreamKey=() => New_7("__actor-registry", "actor-registry", "__actors", ["__actors"]);
+  const actorRegistryStreamKey=() => New_8("__actor-registry", "actor-registry", "__actors", ["__actors"]);
   const isAkkaAddress=(value) => {
     const text=asText_2(value).toLowerCase();
     return StartsWith(text, "akka://")||StartsWith(text, "akka.tcp://")||StartsWith(text, "akka.ssl.tcp://");
   };
   function renderActorTree(source, tree){
-    clear(treePanel);
     const safeNodes=arrayOrEmpty_1(tree.nodes);
     const title_1=element_1("div", "actor-tree-title", null);
     const content=setTestId_1("actor-tree-content", element_1("div", "actor-tree-content", null));
@@ -3508,6 +3621,7 @@ function mountActors(page){
     let _2="{\"schema\":\"fskynet-sdui\",\"version\":\"1\",\"documentId\":"+jsonString("ptcs.actors."+textOr("actor-tree", tree.projectionId))+","+"\"surface\":\"ActorsPage\","+"\"documentType\":\"ActorTopologyPage\","+"\"projectionId\":"+jsonString(tree.projectionId)+","+"\"projectionVersion\":"+String(tree.projectionVersion)+","+"\"ui\":[{\"type\":\"ActorsPage\",\"id\":\"ptcs-actors-page\",\"dataRef\":\"actorTreeNodes\",\"rootNodeIds\":"+rootIdsJson+",\"nodeIdField\":\"id\",\"parentIdField\":\"parentId\",\"labelField\":\"label\",\"statusField\":\"status\",\"columns\":[\"kind\",\"status\",\"address\",\"fullPath\"],\"groupBy\":\"actorSystemHostPort\",\"roleOrder\":[\"ptcs-host\",\"gw-host\",\"rn-host\",\"unknown\"]}],"+"\"actions\":[{\"kind\":\"reload\"},{\"kind\":\"generate-report\"},{\"kind\":\"schedule-report\"}],"+"\"data\":{\"actorTreeNodes\":["+nodesJson+"]}"+"}";
     const m=tryRenderWithRegisteredPageRenderers(_2);
     if(m==null){
+      clear(treePanel);
       dynamicActorsPageAccepted=false;
       nodes.removeAttribute("style");
       setData("renderer", "fallback", treePanel);
@@ -3583,11 +3697,16 @@ function mountActors(page){
       dynamicActorsPageAccepted=true;
       clear(nodes);
       nodes.setAttribute("hidden", "");
-      const host=setTestId_1("actor-tree-dynamic-page", element_1("div", "actor-tree-dynamic-page", null));
       setData("renderer", "dynamic-actors-page", treePanel);
-      host.appendChild(dynamicNode);
-      treePanel.appendChild(host);
-      return;
+      const parent=dynamicNode.parentNode;
+      if(parent==null||!Equals(parent.parentNode, treePanel)){
+        clear(treePanel);
+        const host=setTestId_1("actor-tree-dynamic-page", element_1("div", "actor-tree-dynamic-page", null));
+        host.appendChild(dynamicNode);
+        treePanel.appendChild(host);
+        return;
+      }
+      else return null;
     }
   }
   const requestActorJson=(url, complete) => {
@@ -3858,7 +3977,7 @@ function mountActors(page){
   _1;
 }
 function mountManagement(page){
-  let allPages, allSets, allGroups, allParticipants, selectedPageKeys, selectedSetKeys, selectedParticipantKeys, pageIndex, groupPageIndex, participantPageIndex, pageSize, setPageSize, setAfter, setNextAfter, setPreviousCursors, setCandidateCount, setMatchingCount, setRequestGeneration, setLoading, cancelSetSearchDelay, groupPageSize, participantPageSize, clearingCache;
+  let allPages, allSets, allGroups, allParticipants, selectedPageKeys, selectedSetKeys, selectedParticipantKeys, pageIndex, groupPageIndex, participantPageIndex, pageSize, setPageSize, setAfter, setNextAfter, setPreviousCursors, setCandidateCount, setMatchingCount, setRequestGeneration, setLoading, cancelSetSearchDelay, groupPageSize, participantPageSize, clearingCache, privateCurrent, privateSelected, privateBusy;
   page.className="page management-page";
   const pageRows=Create((row) => asText_2(row.pageId)+"\u001f"+asText_2(row.tabId), FSharpList.Empty);
   const setRows=Create((row) => asText_2(row.exactKey), FSharpList.Empty);
@@ -3928,6 +4047,103 @@ function mountManagement(page){
     }
     else return null;
   });
+  const privateSection=setTestId_1("management-private-history", element_1("section", "management-section", null));
+  const privateScope=setTestId_1("management-private-scope", select([["pair", "\u6307\u5b9a\u5169\u4eba\u4e4b\u9593\u7684\u79c1\u8a0a"], ["participant", "\u6307\u5b9a participant \u7684\u5168\u90e8\u79c1\u8a0a"]]));
+  const privateParticipant=setTestId_1("management-private-participant", input_1("Participant ID"));
+  const privatePeer=setTestId_1("management-private-peer", input_1("\u53e6\u4e00\u4f4d participant ID"));
+  const privatePrepare=setTestId_1("management-private-prepare", button_1("", "\u5efa\u7acb\u6e05\u7406\u8a08\u756b"));
+  const privateContinue=setTestId_1("management-private-continue", button_1("management-delete", "\u78ba\u8a8d\u6e05\u9664\uff0f\u7e7c\u7e8c\u4e00\u6279"));
+  const privateRefresh=setTestId_1("management-private-refresh", button_1("", "\u67e5\u56de\u6e05\u7406\u9032\u5ea6"));
+  const privateStatus=setTestId_1("management-private-status", element_1("p", "state", "\u6b63\u5728\u8b80\u53d6\u6e05\u7406\u72c0\u614b\u2026"));
+  privateStatus.setAttribute("role", "status");
+  privateStatus.setAttribute("aria-live", "polite");
+  privateParticipant.setAttribute("aria-label", "Participant ID");
+  privatePeer.setAttribute("aria-label", "\u53e6\u4e00\u4f4d participant ID");
+  privateScope.setAttribute("aria-label", "\u79c1\u8a0a\u6e05\u9664\u7bc4\u570d");
+  const privateInputs=element_1("div", "management-pager", null);
+  const privateActions=element_1("div", "management-pager", null);
+  append_1(privateInputs, [privateScope, privateParticipant, privatePeer]);
+  append_1(privateActions, [privatePrepare, privateContinue, privateRefresh]);
+  append_1(privateSection, [element_1("h2", "", "\u6e05\u9664\u79c1\u8a0a\u7d00\u9304"), element_1("p", "state", "\u53ea\u6e05\u6307\u5b9a\u7bc4\u570d\u7684\u96d9\u5411\u79c1\u8a0a\uff0c\u4fdd\u7559\u516c\u983b\u3001\u7fa4\u7d44\u53ca\u8a08\u756b\u5efa\u7acb\u5f8c\u7684\u65b0\u8a0a\u606f\u3002\u5efa\u7acb\u8a08\u756b\u6703\u4fdd\u5b58\u9078\u53d6\u8cc7\u6599\uff0c\u4f46\u5c1a\u4e0d\u522a\u9664\u8a0a\u606f\u3002"), privateInputs, privateActions, privateStatus]);
+  privateCurrent=null;
+  privateSelected=null;
+  privateBusy=false;
+  const privateControls=() => {
+    let _3;
+    const enable=(node, enabled) => enabled?node.removeAttribute("disabled"):node.setAttribute("disabled", "disabled");
+    enable(privatePrepare, !privateBusy&&privateCurrent!=null);
+    enable(privateRefresh, !privateBusy);
+    if(!privateBusy){
+      if(privateSelected==null)_3=false;
+      else {
+        const value=privateSelected.$0;
+        _3=value.phase=="prepared"||value.phase=="partial";
+      }
+    }
+    else _3=false;
+    enable(privateContinue, _3);
+    const a=[privateScope, privateParticipant, privatePeer];
+    for(let i=0, _4=a.length-1;i<=_4;i++)enable(get(a, i), !privateBusy);
+    if(privateScope.value=="participant")privatePeer.setAttribute("disabled", "disabled");
+  };
+  const privateRender=(reply) => {
+    privateCurrent=Some(reply);
+    privateSelected=reply.operationId==""?null:Some(reply);
+    privateBusy=false;
+    setData("next-group", String(reply.nextGroup), setData("operation-id", reply.operationId, setData("phase", reply.phase, privateStatus)));
+    setStatus(privateStatus, reply.phase=="none"?"\u5c1a\u7121\u6e05\u7406\u8a08\u756b\uff1b\u8acb\u9078\u64c7\u7bc4\u570d\u5f8c\u5efa\u7acb\u3002":reply.phase=="empty"?"\u6b64\u7bc4\u570d\u6c92\u6709\u53ef\u6e05\u9664\u79c1\u8a0a\uff1b\u672a\u522a\u9664\u8cc7\u6599\u3002":String((reply.scopeKind=="pair"?"\u5169\u4eba\u79c1\u8a0a\uff1a":"\u5168\u90e8\u79c1\u8a0a\uff1a")+concat_2(" \u2194 ", reply.participants))+"\u3002"+String(reply.phase=="complete"?"\u5df2\u5b8c\u6210":reply.phase=="partial"?"\u90e8\u5206\u5b8c\u6210\uff0c\u53ef\u7e7c\u7e8c":"\u8a08\u756b\u5df2\u5efa\u7acb\uff0c\u5c1a\u672a\u6e05\u9664")+"\uff1b\u5171 "+String(reply.groupCount)+" \u5247\uff0f"+String(reply.locationCount)+" \u7b46\u526f\u672c\uff0c\u5df2\u6e05 "+String(reply.removedMessages)+" \u5247\uff0f"+String(reply.removedEvents)+" \u7b46\u3002\u5f71\u97ff\u6a94\u6848\u7d2f\u8a08 "+String(reply.beforeBytes)+" \u2192 "+String(reply.afterBytes)+" bytes\uff1b\u5be6\u522a "+String(reply.deletedFiles)+" \u6a94\u3002");
+    privateControls();
+  };
+  const privateFailed=() => {
+    privateBusy=false;
+    privateCurrent=null;
+    privateSelected=null;
+    setData("phase", "unknown", privateStatus);
+    setStatus(privateStatus, "\u64cd\u4f5c\u672a\u78ba\u8a8d\u5b8c\u6210\u3002\u8acb\u6309\u300c\u67e5\u56de\u6e05\u7406\u9032\u5ea6\u300d\u53d6\u5f97\u4f3a\u670d\u5668\u7d00\u9304\uff0c\u518d\u6c7a\u5b9a\u662f\u5426\u7e7c\u7e8c\uff1b\u52ff\u91cd\u65b0\u5efa\u7acb\u8a08\u756b\u63a8\u6e2c\u7d50\u679c\u3002");
+    privateControls();
+  };
+  const privateLoad=() => {
+    privateBusy=true;
+    privateControls();
+    getJson("/management/api/private-history", privateRender, privateFailed);
+  };
+  const privateInvalidate=() => {
+    privateSelected=null;
+    setStatus(privateStatus, "\u9078\u53d6\u7bc4\u570d\u5df2\u8b8a\u66f4\uff1b\u8acb\u5efa\u7acb\u8a08\u756b\uff0c\u6216\u67e5\u56de\u4e26\u78ba\u8a8d\u65e2\u6709\u6e05\u7406\u7bc4\u570d\u3002");
+    privateControls();
+  };
+  privateScope.addEventListener("change", privateInvalidate);
+  privateParticipant.addEventListener("input", privateInvalidate);
+  privatePeer.addEventListener("input", privateInvalidate);
+  privateRefresh.addEventListener("click", () =>!privateBusy?privateLoad():null);
+  privatePrepare.addEventListener("click", () => {
+    if(privateCurrent!=null&&privateCurrent.$==1){
+      privateCurrent.$0;
+      if(!privateBusy){
+        const current=privateCurrent.$0;
+        privateBusy=true;
+        privateSelected=null;
+        privateControls();
+        return postJson_2("/management/api/private-history/prepare", New_31(privateScope.value, Trim(privateParticipant.value), privateScope.value=="participant"?"":Trim(privatePeer.value), current.writerOwnerId, current.projectionEpochId), privateRender, privateFailed);
+      }
+      else return null;
+    }
+    else return null;
+  });
+  privateContinue.addEventListener("click", () => {
+    if(privateSelected!=null&&privateSelected.$==1){
+      const current=privateSelected.$0;
+      if(!privateBusy&&globalThis.confirm("\u6e05\u9664 "+concat_2(" \u2194 ", current.participants)+" \u7684\u6307\u5b9a\u79c1\u8a0a\u7bc4\u570d\uff1f\u6b64\u6279\u6700\u591a128\u5247\uff0c\u522a\u9664\u5f8c\u7121\u6cd5\u7531\u91cd\u65b0\u6574\u7406\u6062\u5fa9\u3002\u516c\u983b\u3001\u7fa4\u7d44\u53ca\u8a08\u756b\u5f8c\u7684\u65b0\u8a0a\u606f\u4fdd\u7559\u3002")){
+        const current_1=privateSelected.$0;
+        privateBusy=true;
+        privateControls();
+        return postJson_2("/management/api/private-history/continue", New_32(current_1.operationId, current_1.planHash, current_1.nextGroup, 128), privateRender, privateFailed);
+      }
+      else return null;
+    }
+    else return null;
+  });
+  privateLoad();
   const pageSection=setTestId_1("management-pages", element_1("section", "management-section", null));
   const pageSectionHead=element_1("div", "management-section-head", null);
   const pageCount=setTestId_1("management-pages-count", element_1("span", "state", ""));
@@ -3975,7 +4191,7 @@ function mountManagement(page){
   const setPager=element_1("div", "management-pager", null);
   const setPrevious=setTestId_1("management-sets-previous", button_1("", "Previous"));
   const setNext=setTestId_1("management-sets-next", button_1("", "Next"));
-  const setSizeSelect=setTestId_1("management-sets-size", select([["10", "10"], ["20", "20"], ["40", "40"], ["100", "100"]]));
+  const setSizeSelect=setTestId_1("management-sets-size", select([["10", "10"], ["20", "20"], ["40", "40"], ["100", "100"], ["0", "ALL"]]));
   const setPagerStatus=setTestId_1("management-sets-page", element_1("span", "state", ""));
   append_1(setPager, [setPrevious, setNext, element_1("span", "management-page-size-label", "Rows"), setSizeSelect, setPagerStatus]);
   append_1(setSection, [setSectionHead, setCatalogHint, setHiddenLabel, setCatalogNotice, setSelectionBar, setTableHost, setPager]);
@@ -4017,7 +4233,7 @@ function mountManagement(page){
   append_1(participantPager, [participantPrevious, participantNext, element_1("span", "management-page-size-label", "Rows"), participantSizeSelect, participantPagerStatus]);
   const walletHost=element_1("div", "", null);
   append_1(participantSection, [participantSectionHead, participantSelectionBar, walletHost, participantTableHost, participantPager]);
-  append_1(page, [heading, cacheStatus, pageSection, setSection, groupSection, participantSection]);
+  append_1(page, [heading, cacheStatus, privateSection, pageSection, setSection, groupSection, participantSection]);
   const walletAllows=(action, participantId) => {
     const _3=currentAclSnapshot();
     if(_3!=null&&_3.$==1){
@@ -4028,7 +4244,7 @@ function mountManagement(page){
   };
   const _1=readAction();
   const _2=topUpAction();
-  const walletController=mount(walletHost, New_31(() => {
+  const walletController=mount(walletHost, New_33(() => {
     const user=currentBrowserUser();
     return user.authenticated&&!isBlank_2(user.authenticatedParticipantId)&&StartsWith(user.authenticatedParticipantId, "user.")&&(user.provider=="github-oauth"||user.provider=="ptcs-login");
   }, () => currentBrowserUser().authenticatedParticipantId, () => currentBrowserUser().viewAsActive, (_3) => walletAllows(_1, _3), (_3) => walletAllows(_2, _3)));
@@ -4194,7 +4410,7 @@ function mountManagement(page){
   }
   function mutatePage(endpoint, action, row){
     const destructive=EndsWith(endpoint, "/delete");
-    return!destructive||globalThis.confirm("Delete tab page '"+textOr(row.pageId, row.title)+"'? This cannot be undone for this page lineage.")?(setStatus(pageCount, action+" "+row.pageId+"..."),postJson_2(endpoint, New_33(row.pageId, row.tabId), () => {
+    return!destructive||globalThis.confirm("Delete tab page '"+textOr(row.pageId, row.title)+"'? This cannot be undone for this page lineage.")?(setStatus(pageCount, action+" "+row.pageId+"..."),postJson_2(endpoint, New_35(row.pageId, row.tabId), () => {
       destructive?selectedPageKeys=filter((selected) => selected!=pageRowKey(row), selectedPageKeys):void 0;
       loadPages();
       refreshManagementNav();
@@ -4207,7 +4423,7 @@ function mountManagement(page){
       const x=pageRowKey(row);
       return exists((y) => x==y, selectedPageKeys);
     }, allPages));
-    return length(rows)>0?(setStatus(pageCount, action+" "+String(length(rows))+" selected pages..."),postJson_2(endpoint, New_34(map((row) => New_33(row.pageId, row.tabId), rows)), () => {
+    return length(rows)>0?(setStatus(pageCount, action+" "+String(length(rows))+" selected pages..."),postJson_2(endpoint, New_36(map((row) => New_35(row.pageId, row.tabId), rows)), () => {
       loadPages();
       refreshManagementNav();
     }, (error) => {
@@ -4221,7 +4437,7 @@ function mountManagement(page){
     }, allPages);
     if(length(rows)>0&&globalThis.confirm("Delete "+String(length(rows))+" selected tab page lineages? This cannot be undone.")){
       setStatus(pageCount, "Deleting "+String(length(rows))+" selected pages...");
-      postJson_2("/management/api/pages/delete-many", New_34(map((row) => New_33(row.pageId, row.tabId), rows)), () => {
+      postJson_2("/management/api/pages/delete-many", New_36(map((row) => New_35(row.pageId, row.tabId), rows)), () => {
         selectedPageKeys=[];
         updatePageSelectionControl();
         loadPages();
@@ -4234,35 +4450,49 @@ function mountManagement(page){
   function requestSetPage(allowCursorRecovery){
     while(true)
       {
+        let pages, loaded, seenCursors;
         cancelSetSearchDelay();
         invalidateSetPage();
         const generation=setRequestGeneration;
-        const query="?search="+encodeURIComponent(Trim(asText_2(setFilter.value)))+"&limit="+String(setPageSize)+"&includeHidden="+(setIncludeHidden.checked?"true":"false")+(isBlank_2(setAfter)?"":"&after="+encodeURIComponent(setAfter));
-        const failLoad=(error) => {
-          setLoading=false;
-          setData("state", "error", setSection);
-          setStatus(setCount, "\u76ee\u9304\u8f09\u5165\u5931\u6557\uff1a"+error);
-        };
-        return getJson("/management/api/sets/catalog"+query, ((generation_1, failLoad_1) =>(reply) => {
+        const loadAll=setPageSize===0;
+        const limit=loadAll?100:setPageSize;
+        const query="?search="+encodeURIComponent(Trim(asText_2(setFilter.value)))+"&limit="+String(limit)+"&includeHidden="+(setIncludeHidden.checked?"true":"false");
+        pages=FSharpList.Empty;
+        loaded=0;
+        seenCursors=new FSharpSet("New_2", null);
+        const fetchNext=[() =>() => null];
+        fetchNext[0]=((generation_1, query_1, limit_1, seenCursors_1, failLoad, pages_1, loaded_1, loadAll_1, fetchNext_1, allowCursorRecovery_1) =>(after) =>(stamp) => generation_1===setRequestGeneration?getJson("/management/api/sets/catalog"+query_1+(isBlank_2(after)?"":"&after="+encodeURIComponent(after)), (reply) => {
           if(generation_1===setRequestGeneration){
             const rows=arrayOrEmpty_1(reply.sets);
-            if(reply.status!="ok"||length(rows)>setPageSize||length(rows)>100)failLoad_1("\u4f3a\u670d\u5668\u56de\u50b3\u7684\u76ee\u9304\u9801\u683c\u5f0f\u7121\u6548\u3002");
+            if(reply.status!="ok"||length(rows)>limit_1||!isBlank_2(stamp)&&stamp!=reply.catalogStamp||!isBlank_2(reply.nextAfter)&&(length(rows)===0||seenCursors_1.Contains(reply.nextAfter)))failLoad("\u4f3a\u670d\u5668\u56de\u50b3\u7684\u76ee\u9304\u9801\u683c\u5f0f\u7121\u6548\u3002");
             else {
-              allSets=rows;
+              pages_1=FSharpList.Cons(rows, pages_1);
+              loaded_1=loaded_1+length(rows);
               setCandidateCount=reply.candidateCount;
               setMatchingCount=reply.matchingCandidateCount;
-              setNextAfter=reply.nextAfter;
-              setLoading=false;
-              setData("catalog-stamp", reply.catalogStamp, setData("state", "ready", setSection));
-              setRows.Set(allSets);
-              setCount.textContent="\u76ee\u9304\u7b26\u5408 "+String(setMatchingCount)+" / "+String(setCandidateCount)+" \u9805\uff1b\u672c\u9801 "+String(length(allSets))+" \u9805";
-              setPagerStatus.textContent="Page "+String(setPreviousCursors.Length+1)+" / "+String(pageCountFor(setMatchingCount, setPageSize));
-              setButtonEnabled(setPrevious, !setLoading&&!(setPreviousCursors.$==0));
-              setButtonEnabled(setNext, !setLoading&&!isBlank_2(setNextAfter));
-              updateSetSelectionControl();
+              if(loadAll_1&&!isBlank_2(reply.nextAfter)){
+                seenCursors_1=seenCursors_1.Add_1(reply.nextAfter);
+                setCount.textContent="\u8f09\u5165\u96c6\u5408\u76ee\u9304\u2026 "+String(loaded_1)+" / "+String(setMatchingCount)+" \u9805";
+                (fetchNext_1[0](reply.nextAfter))(reply.catalogStamp);
+              }
+              else {
+                allSets=concat(rev_1(pages_1));
+                setNextAfter=reply.nextAfter;
+                setLoading=false;
+                setData("catalog-stamp", reply.catalogStamp, setData("state", "ready", setSection));
+                setRows.Set(allSets);
+                const scope=setPageSize===0?"\u5df2\u8f09\u5165\u5168\u90e8":"\u672c\u9801";
+                setCount.textContent="\u76ee\u9304\u7b26\u5408 "+String(setMatchingCount)+" / "+String(setCandidateCount)+" \u9805\uff1b"+String(scope)+" "+String(length(allSets))+" \u9805";
+                setPagerStatus.textContent="Page "+String(setPreviousCursors.Length+1)+" / "+String(pageCountFor(setMatchingCount, setPageSize));
+                setHidden(setPageSize===0, setPrevious);
+                setHidden(setPageSize===0, setNext);
+                setButtonEnabled(setPrevious, !setLoading&&!(setPreviousCursors.$==0));
+                setButtonEnabled(setNext, !setLoading&&!isBlank_2(setNextAfter));
+                updateSetSelectionControl();
+              }
             }
           }
-        })(generation, failLoad), ((generation_1, allowCursorRecovery_1, failLoad_1) =>(error) => {
+        }, (error) => {
           if(generation_1===setRequestGeneration){
             let errorStatus;
             try {
@@ -4276,9 +4506,14 @@ function mountManagement(page){
               setStatus(setCatalogNotice, "\u76ee\u9304\u6216\u67e5\u8a62\u5df2\u8b8a\u66f4\uff0c\u5df2\u56de\u5230\u7b2c\u4e00\u9801\uff1b\u8acb\u91cd\u65b0\u9078\u53d6\u9805\u76ee\u3002");
               requestSetPage(false);
             }
-            else failLoad_1(error);
+            else failLoad(error);
           }
-        })(generation, allowCursorRecovery, failLoad));
+        }):null)(generation, query, limit, seenCursors, (error) => {
+          setLoading=false;
+          setData("state", "error", setSection);
+          setStatus(setCount, "\u76ee\u9304\u8f09\u5165\u5931\u6557\uff1a"+error);
+        }, pages, loaded, loadAll, fetchNext, allowCursorRecovery);
+        return(fetchNext[0](setAfter))(null);
       }
   }
   function loadSets(){
@@ -4296,7 +4531,7 @@ function mountManagement(page){
     }, allSets);
     if(length(rows)>0&&globalThis.confirm("\u6c38\u4e45\u522a\u9664\u9078\u53d6\u7684 "+String(length(rows))+" \u500b\u96c6\u5408\u8cc7\u6599\uff1f\u6b64\u64cd\u4f5c\u7121\u6cd5\u7531\u6b64\u9801\u9084\u539f\u3002")){
       setStatus(setCount, "Deleting "+String(length(rows))+" selected sets...");
-      postJson_2("/management/api/sets/delete-many", New_35(map((row) => New_36(row.setName, arrayOrEmpty_1(row.keys)), rows)), () => {
+      postJson_2("/management/api/sets/delete-many", New_37(map((row) => New_38(row.setName, arrayOrEmpty_1(row.keys)), rows)), () => {
         selectedSetKeys=[];
         updateSetSelectionControl();
         loadSets();
@@ -4317,7 +4552,7 @@ function mountManagement(page){
   function deleteGroup(row){
     if(row.canDelete&&groupAclAllows(row.groupId, "ptcs.group.delete")&&globalThis.confirm("Delete group '"+textOr(row.groupId, row.displayName)+"'?")){
       setStatus(groupCount, "Deleting "+row.groupId+"...");
-      postJson_2("/chat/api/groups/delete", New_37(newRequestId("management-group-delete"), row.groupId, row.revision, "", "", "", "", null), () => {
+      postJson_2("/chat/api/groups/delete", New_39(newRequestId("management-group-delete"), row.groupId, row.revision, "", "", "", "", null), () => {
         loadGroups();
       }, (error) => {
         setStatus(groupCount, "Delete failed: "+error);
@@ -4337,7 +4572,7 @@ function mountManagement(page){
   }
   function mutateParticipant(endpoint, action, row){
     const destructive=EndsWith(endpoint, "/delete");
-    return!destructive||globalThis.confirm("Delete participant '"+row.participantId+"' and existing inbound direct messages?")?(setStatus(participantCount, action+" "+row.participantId+"..."),postJson_2(endpoint, New_38(row.participantId), () => {
+    return!destructive||globalThis.confirm("Delete participant '"+row.participantId+"' and existing inbound direct messages?")?(setStatus(participantCount, action+" "+row.participantId+"..."),postJson_2(endpoint, New_40(row.participantId), () => {
       let _3;
       if(destructive){
         const x=row.participantId;
@@ -4355,7 +4590,7 @@ function mountManagement(page){
       const x=row.participantId;
       return exists((y) => x==y, selectedParticipantKeys);
     }, allParticipants));
-    return length(rows)>0?(setStatus(participantCount, action+" "+String(length(rows))+" selected participants..."),postJson_2(endpoint, New_39(map((row) => New_38(row.participantId), rows)), () => {
+    return length(rows)>0?(setStatus(participantCount, action+" "+String(length(rows))+" selected participants..."),postJson_2(endpoint, New_41(map((row) => New_40(row.participantId), rows)), () => {
       loadParticipants();
     }, (error) => {
       setStatus(participantCount, action+" selected failed: "+error);
@@ -4368,7 +4603,7 @@ function mountManagement(page){
     }, allParticipants));
     if(length(rows)>0&&globalThis.confirm("Delete "+String(length(rows))+" selected participants, their inbound direct messages, and participant-scoped set projections?")){
       setStatus(participantCount, "Deleting "+String(length(rows))+" selected participants...");
-      postJson_2("/management/api/participants/delete-many", New_39(map((row) => New_38(row.participantId), rows)), () => {
+      postJson_2("/management/api/participants/delete-many", New_41(map((row) => New_40(row.participantId), rows)), () => {
         selectedParticipantKeys=[];
         updateParticipantSelectionControl();
         loadParticipants();
@@ -4509,11 +4744,14 @@ function mountManagement(page){
   });
   setNext.addEventListener("click", () =>!setLoading&&!isBlank_2(setNextAfter)?(setPreviousCursors=FSharpList.Cons(setAfter, setPreviousCursors),setAfter=setNextAfter,requestSetPage(true)):null);
   setSizeSelect.addEventListener("change", () => {
-    const a=10;
-    const a_1=100;
-    const b=toInt(Number(setSizeSelect.value));
-    const b_1=Compare(a_1, b)===-1?a_1:b;
-    setPageSize=Compare(a, b_1)===1?a:b_1;
+    const selected=toInt(Number(setSizeSelect.value));
+    if(selected===0)setPageSize=0;
+    else {
+      const a=10;
+      const a_1=100;
+      const b=Compare(a_1, selected)===-1?a_1:selected;
+      setPageSize=Compare(a, b)===1?a:b;
+    }
     return loadSets();
   });
   setIncludeHidden.addEventListener("change", loadSets);
@@ -4586,7 +4824,7 @@ function mountManagement(page){
   loadParticipants();
 }
 function mountChat(page){
-  let selected, cursor, polling, forceThreadReloadPending, participants, groups, selectedGroup, selectedThreadMessages, oldestSequence, hasOlderMessages, loadingOlderMessages, activityCursors, unreadMessages, activityReady, activityPolling, heldUnreadTarget, replayingPending, chatSocket, queuedChatSyncFrames, subscribedChatStream, pendingWsChatIds;
+  let selected, cursor, polling, forceThreadReloadPending, participants, groups, selectedGroup, selectedThreadMessages, oldestSequence, hasOlderMessages, loadingOlderMessages, activityCursors, unreadMessages, activityReady, activityPolling, heldUnreadTarget, chatRetryState, chatRetryTimer, chatReplayReading, chatSocket, subscribedChatStream, pendingWsChatIds;
   selected="";
   cursor="";
   polling=false;
@@ -4626,7 +4864,7 @@ function mountChat(page){
   append_1(side, [sideHead, groupCreatePanel, list]);
   const work=setTestId_1("chat-work", element_1("section", "work", null));
   const workHead=element_1("div", "work-head", null);
-  const titleBox=element_1("div", "", null);
+  const titleBox=setTestId_1("chat-target-title", element_1("div", "chat-target-title", null));
   const toTitle=element_1("h2", "", "No participant selected");
   const state=element_1("div", "state", "Loading participants");
   const groupManagement=setHidden(true, setTestId_1("group-management", element_1("details", "group-management", null)));
@@ -4657,9 +4895,10 @@ function mountChat(page){
   append_1(page, [side, work]);
   const sameText=(left, right) => asText_2(left).toLowerCase()==asText_2(right).toLowerCase();
   const isPendingForThisChat=(command) =>!(command==null)&&sameText(command.kind, "chat-send")&&StartsWith(asText_2(command.target), participantId+"->");
-  replayingPending=false;
+  chatRetryState=initial();
+  chatRetryTimer=null;
+  chatReplayReading=false;
   chatSocket=null;
-  queuedChatSyncFrames=[];
   subscribedChatStream="";
   pendingWsChatIds=[];
   const isGroupTarget=(value) => StartsWith(asText_2(value), "group:");
@@ -4668,12 +4907,13 @@ function mountChat(page){
   const isAnnouncementGroup=(groupId) => sameText(groupId, "organization-announcements");
   const unreadFor=(target) => tryFind((row) => sameText(row.target, target), unreadMessages);
   const persistActivity=() => {
-    writeJson(activityCacheKey, New_41(activityCursors, unreadMessages));
+    writeJson(activityCacheKey, New_43(activityCursors, unreadMessages));
   };
+  const chatIsVisible=() =>!doc_1().hidden;
   const setChatWsState=(value) => {
     setData("ws-state", value, work);
   };
-  const chatStreamKey=(peerId) => New_7("", "set", "chat", sameText(peerId, "channel.public")?["channel:public"]:[participantId, peerId]);
+  const chatStreamKey=(peerId) => New_8("", "set", "chat", sameText(peerId, "channel.public")?["channel:public"]:[participantId, peerId]);
   const streamIdentity=(streamKey) => concat_2("\n", [asText_2(streamKey.pageId), asText_2(streamKey.mode), asText_2(streamKey.setName), concat_2("\u001f", arrayOrEmpty_1(streamKey.keys))]);
   const renderMessageElement=(message) => {
     let route, x;
@@ -4798,7 +5038,7 @@ function mountChat(page){
           break;
         case 1:
           const socket=ensureChatSyncSocket();
-          return Equals(socket.readyState, 1)?socket.send(_1):void(queuedChatSyncFrames=queuedChatSyncFrames.concat([_1]));
+          return Equals(socket.readyState, 1)?socket.send(_1):null;
       }
   }
   function renderParticipants(){
@@ -4807,7 +5047,7 @@ function mountChat(page){
   function clearReadTarget(target){
     let _1;
     if(!sameText(heldUnreadTarget, target)){
-      if(selected==target&&!doc_1().hidden&&isNearBottom(thread)){
+      if(selected==target&&chatIsVisible()&&isNearBottom(thread)){
         const o=unreadFor(target);
         if(o==null)_1=false;
         else {
@@ -4828,7 +5068,7 @@ function mountChat(page){
     if(activityReady&&!activityPolling){
       activityPolling=true;
       setData("activity-busy", "true", work);
-      postJson_2("/chat/api/activity", New_43(activityCursors), (reply) => {
+      postJson_2("/chat/api/activity", New_45(activityCursors), (reply) => {
         let changed, hasMore, selectedHasNewMessage, _1;
         activityPolling=false;
         setData("activity-busy", "false", work);
@@ -4842,7 +5082,7 @@ function mountChat(page){
             const o=tryFind((row) => sameText(row.target, stream.target), activityCursors);
             let _2=o==null?null:Some(o.$0.sequence);
             if(!Equals(_2, Some(stream.nextSequence))){
-              activityCursors=filter((row) =>!sameText(row.target, stream.target), activityCursors).concat([New_44(stream.target, stream.nextSequence)]);
+              activityCursors=filter((row) =>!sameText(row.target, stream.target), activityCursors).concat([New_46(stream.target, stream.nextSequence)]);
               changed=true;
             }
             iter((event) => {
@@ -4850,7 +5090,7 @@ function mountChat(page){
                 const o_1=unreadFor(event.target);
                 let _3=o_1==null?null:Some(o_1.$0.messageId);
                 if(!Equals(_3, Some(event.messageId))){
-                  unreadMessages=filter((row) =>!sameText(row.target, event.target), unreadMessages).concat([New_40(event.target, event.messageId)]);
+                  unreadMessages=filter((row) =>!sameText(row.target, event.target), unreadMessages).concat([New_42(event.target, event.messageId)]);
                   changed=true;
                   selectedHasNewMessage=selectedHasNewMessage||sameText(selected, event.target);
                 }
@@ -4883,7 +5123,7 @@ function mountChat(page){
   function mutateSelectedGroup(url, participantId_1, displayName, role, historyPolicy, includeHistory, onOk){
     if(selectedGroup!=null&&selectedGroup.$==1){
       const group_1=selectedGroup.$0;
-      return postJson_2(url, New_37(newRequestId("group-mutation"), group_1.groupId, group_1.revision, asText_2(participantId_1), asText_2(displayName), asText_2(role), asText_2(historyPolicy), includeHistory), (reply) => {
+      return postJson_2(url, New_39(newRequestId("group-mutation"), group_1.groupId, group_1.revision, asText_2(participantId_1), asText_2(displayName), asText_2(role), asText_2(historyPolicy), includeHistory), (reply) => {
         selectedGroup=Some(reply.group);
         renderGroupManagement();
         loadParticipants(false);
@@ -4913,7 +5153,7 @@ function mountChat(page){
         const markRead=setTestId_1("announcement-mark-read", button_1("", "Mark read"));
         _1=(markRead.addEventListener("click", () => {
           const latest=tryLast(sortBy((a) => a.streamSequence, filter((message) =>!isBlank_2(message.channelMessageId), selectedThreadMessages)));
-          return latest!=null&&latest.$==1?postJson_2("/chat/api/groups/read/ack", New_45(group_1.groupId, latest.$0.channelMessageId), (reply) => {
+          return latest!=null&&latest.$==1?postJson_2("/chat/api/groups/read/ack", New_47(group_1.groupId, latest.$0.channelMessageId), (reply) => {
             setStatus(state, "Read through #"+String(reply.streamSequence));
           }, (t) => {
             setStatus(state, t);
@@ -5149,7 +5389,7 @@ function mountChat(page){
                 const a=watermark==null?0n:int64OrZero(watermark.$0.newestSequence);
                 const b=maxMessageSequence(merged);
                 let _3=Compare(a, b)===1?a:b;
-                writeSnapshotWithWatermark(cacheKey_1, New_46(merged, nextAfterMessageId, storedOldestSequence, storedHasOlderMessages), _3, length(merged), "chat-thread");
+                writeSnapshotWithWatermark(cacheKey_1, New_48(merged, nextAfterMessageId, storedOldestSequence, storedHasOlderMessages), _3, length(merged), "chat-thread");
               });
             });
             setStatus(state, String(useCursor?"Synced":"Loaded")+" "+String(length(messages))+" backend message(s)");
@@ -5199,44 +5439,120 @@ function mountChat(page){
   function refreshChatPendingState(){
     readPendingRealitySplit((_1, _2) => renderPendingInspection(pendingState, filter(isPendingForThisChat, _1), filter(isPendingForThisChat, _2)));
   }
-  function replayPendingChatCommands(){
-    if(!replayingPending){
-      replayingPending=true;
-      readAllPending((commands) => {
-        let remaining, accepted;
-        const mine=filter((command) => sameText(command.method, "POST")&&!isBlank_2(command.url)&&!isBlank_2(command.payloadJson), filter(isPendingForThisChat, commands));
-        if(length(mine)===0){
-          replayingPending=false;
-          refreshChatPendingState();
+  function eligiblePendingChatCommands(commands, foreignCommands){
+    return sortBy((_1) => asText_2(_1[0].commandId), choose((command) => {
+      let _1, p, _2, _3, _4;
+      if(command==null)_1=null;
+      else {
+        if(command.url=="/chat/api/send"){
+          const m=tryJson(command.payloadJson);
+          if(m==null)p=[null, null];
+          else {
+            const request_1=m.$0;
+            p=[Some(asText_2(request_1.fromId)), Some(asText_2(request_1.commandId))];
+          }
         }
+        else if(command.url=="/chat/api/groups/send"){
+          const m_1=tryJson(command.payloadJson);
+          p=m_1==null?[null, null]:[null, Some(asText_2(m_1.$0.commandId))];
+        }
+        else p=[null, null];
+        _1=Some(New_56(asText_2(command.commandId), asText_2(command.serverRealityId), asText_2(command.kind), asText_2(command.target), asText_2(command.url), asText_2(command.method), filter_1((x) =>!isBlank_2(x), p[0]), filter_1((x) =>!isBlank_2(x), p[1])));
+      }
+      if(command.url=="/chat/api/send"){
+        const o=tryJson(command.payloadJson);
+        if(o==null)_2=null;
         else {
-          remaining=length(mine);
-          accepted=0;
-          setStatus(pendingState, "Replaying "+String(length(mine))+" pending command(s)");
-          const finishOne=() => {
-            remaining=remaining-1;
-            remaining===0?(replayingPending=false,refreshChatPendingState(),accepted>0?(setStatus(state, "Replayed "+String(accepted)+" pending chat command(s)"),cursor="",polling=false,pollThread(true)):void 0):void 0;
-          };
-          iter((command) => {
-            postJsonText(command.url, command.payloadJson, (responseBody) => {
-              try {
-                const reply=json(isBlank_2(responseBody)?"{}":responseBody);
-                if(!(reply.message==null)&&!isBlank_2(reply.message.messageId))deletePendingThen(command.commandId, () => {
-                  accepted=accepted+1;
-                  appendMessages([reply.message]);
-                  cacheAcceptedChatMessage(int64OrZero(reply.streamSequence), reply.message);
-                  finishOne();
-                });
-                else finishOne();
-              }
-              catch(m){
-                finishOne();
-              }
-            }, () => {
-              finishOne();
-            });
-          }, mine);
+          const request_2=o.$0;
+          let _5=JSON.stringify(New_53(command.commandId, request_2.fromId, request_2.toId, request_2.body, request_2.tags));
+          _2=Some(_5);
         }
+      }
+      else if(command.url=="/chat/api/groups/send"){
+        const o_1=tryJson(command.payloadJson);
+        _2=o_1==null?null:asText_2(o_1.$0.commandId)==asText_2(command.commandId)?Some(command.payloadJson):null;
+      }
+      else _2=null;
+      if(_1!=null&&_1.$==1){
+        if(_2!=null&&_2.$==1){
+          _2.$0;
+          const descriptor=_1.$0;
+          _3=isEligible(currentServerRealityId(), participantId, descriptor)&&(_4=[_1.$0, _2.$0],true);
+        }
+        else _3=false;
+      }
+      else _3=false;
+      return _3?Some([command, _4[1]]):null;
+    }, filter(isPendingForThisChat, commands.concat(foreignCommands))));
+  }
+  function replayPendingChatCommands(){
+    if(!chatReplayReading&&!chatRetryState.InFlight&&!chatRetryState.TimerArmed){
+      chatReplayReading=true;
+      readPendingRealitySplit((_1, _2) => {
+        chatReplayReading=false;
+        const eligible=eligiblePendingChatCommands(_1, _2);
+        const p=signal(length(eligible)>0, true, chatRetryState);
+        chatRetryState=p[0];
+        const _3=p[1];
+        const _4=tryHead(eligible);
+        if(_3.$==2){
+          if(_4!=null&&_4.$==1){
+            const payload=_4.$0[1];
+            const command=_4.$0[0];
+            setStatus(pendingState, "Replaying 1 pending chat command");
+            return replayPendingChatCommand(command, payload);
+          }
+          else return null;
+        }
+        else return _3.$==0?refreshChatPendingState():null;
+      });
+    }
+  }
+  function replayPendingChatCommand(command, payloadJson){
+    return postJsonText(command.url, payloadJson, (responseBody) => {
+      try {
+        const reply=json(isBlank_2(responseBody)?"{}":responseBody);
+        if(!(reply.message==null)&&!isBlank_2(reply.message.messageId)&&(command.url!="/chat/api/send"||reply.message.messageId==command.commandId)){
+          pendingWsChatIds=filter((id) => id!=command.commandId, pendingWsChatIds);
+          deletePendingThen(command.commandId, () => {
+            chatRetryState=initial();
+            appendMessages([reply.message]);
+            cacheAcceptedChatMessage(int64OrZero(reply.streamSequence), reply.message);
+            cursor="";
+            polling=false;
+            pollThread(true);
+            refreshChatPendingState();
+            replayPendingChatCommands();
+          });
+        }
+        else failPendingChatReplay();
+      }
+      catch(m){
+        failPendingChatReplay();
+      }
+    }, (_1) => requiresAuthentication(_1)?(setStatus(pendingState, "Login expired; restoring session before pending chat replay"),globalThis.location.reload()):failPendingChatReplay());
+  }
+  function armPendingChatRetry(delayMs){
+    if(chatRetryTimer==null)chatRetryTimer=Some(setTimeout(() => {
+      chatRetryTimer=null;
+      chatRetryState=New_50(chatRetryState.Attempt, false, false);
+      replayPendingChatCommands();
+    }, delayMs));
+  }
+  function failPendingChatReplay(){
+    if(chatRetryTimer==null&&!chatReplayReading){
+      chatReplayReading=true;
+      readPendingRealitySplit((_1, _2) => {
+        chatReplayReading=false;
+        const p=failed(!(eligiblePendingChatCommands(_1, _2).length==0), navigator.onLine, toInt(Math.floor(Math.random()*1001)), chatRetryState);
+        const decision=p[1];
+        chatRetryState=p[0];
+        if(decision.$==3){
+          const delayMs=decision.$0;
+          setStatus(pendingState, "Pending chat retry in "+String(delayMs)+" ms");
+          return armPendingChatRetry(delayMs);
+        }
+        else return decision.$==0?refreshChatPendingState():null;
       });
     }
   }
@@ -5250,7 +5566,7 @@ function mountChat(page){
         let _1=o==null?oldestSequence:o.$0;
         const o_1=cached==null?null:Some(cached.$0.hasOlderMessages);
         let _2=o_1==null?hasOlderMessages:o_1.$0;
-        let _3=New_46(merged, message.messageId, _1, _2);
+        let _3=New_48(merged, message.messageId, _1, _2);
         writeSnapshotWithWatermark(cacheKey_1, _3, newestSequence, length(merged), "chat-thread");
       });
     }
@@ -5266,10 +5582,12 @@ function mountChat(page){
       if(responseStatus=="ok"){
         if(responseType=="subscribe")setChatWsState("subscribed");
         else if(responseType=="chat-send"){
-          exists((id) => id==requestId, pendingWsChatIds)?(pendingWsChatIds=filter((id) => id!=requestId, pendingWsChatIds),deletePendingThen(requestId, () => {
+          exists((id) => id==requestId, pendingWsChatIds)?!(response.message==null)&&response.message.messageId==requestId?(pendingWsChatIds=filter((id) => id!=requestId, pendingWsChatIds),deletePendingThen(requestId, () => {
+            chatRetryState=initial();
             refreshChatPendingState();
             draft.value="";
-          })):void 0;
+            replayPendingChatCommands();
+          })):failPendingChatReplay():void 0;
           !(response.message==null)&&!isBlank_2(response.message.messageId)?(appendMessages([response.message]),cacheAcceptedChatMessage(response.event==null?0n:response.event.sequence, response.message),cursor=response.message.messageId):void 0;
           setStatus(state, "Sent "+textOr("message", response.message==null?"":response.message.messageId)+" "+asText_2(response.deliveryHint));
         }
@@ -5283,7 +5601,7 @@ function mountChat(page){
               o=message==null||isBlank_2(message.messageId)?null:Some(message);
             }
             catch(m){
-              o=Some(New_42(textOr(event_1.eventId, event_1.sourceId), "", 0n, "", participantId, "direct", asText_2(event_1.payload), asText_2(event_1.createdAtUtc)));
+              o=Some(New_44(textOr(event_1.eventId, event_1.sourceId), "", 0n, "", participantId, "direct", asText_2(event_1.payload), asText_2(event_1.createdAtUtc)));
             }
             if(o==null)null;
             else {
@@ -5298,19 +5616,10 @@ function mountChat(page){
         }
         else null;
       }
-      else responseStatus=="error"?exists((id) => id==requestId, pendingWsChatIds)?(setStatus(state, pendingFailure("WebSocket chat send", asText_2(response.error))),refreshChatPendingState()):setStatus(state, "WebSocket chat error: "+asText_2(response.error)):null;
+      else responseStatus=="error"?exists((id) => id==requestId, pendingWsChatIds)?(setStatus(state, pendingFailure("WebSocket chat send", asText_2(response.error))),refreshChatPendingState(),failPendingChatReplay()):setStatus(state, "WebSocket chat error: "+asText_2(response.error)):null;
     }
     catch(error){
       setStatus(state, "WebSocket chat parse failed: "+errorMessage_2(error));
-    }
-  }
-  function flushChatSyncFrames(socket){
-    if(Equals(socket.readyState, 1)){
-      const frames=queuedChatSyncFrames;
-      queuedChatSyncFrames=[];
-      iter((frame) => {
-        socket.send(frame);
-      }, frames);
     }
   }
   function ensureChatSyncSocket(){
@@ -5327,17 +5636,22 @@ function mountChat(page){
       chatSocket=Some(socket_1);
       socket_1.onopen=() => {
         setChatWsState("open");
-        return flushChatSyncFrames(socket_1);
+        chatRetryState=New_50(chatRetryState.Attempt, false, false);
+        chatRetryTimer==null?void 0:clearTimeout(chatRetryTimer.$0);
+        chatRetryTimer=null;
+        return replayPendingChatCommands();
       };
       socket_1.onmessage=(event) => handleChatSyncMessage(String(event.data));
       socket_1.onerror=() => {
         setChatWsState("error");
-        return setStatus(state, "WebSocket chat error; pending command remains replayable");
+        setStatus(state, "WebSocket chat error; pending command remains replayable");
+        return failPendingChatReplay();
       };
       socket_1.onclose=() => {
         chatSocket=null;
         subscribedChatStream="";
-        return setChatWsState("closed");
+        setChatWsState("closed");
+        return failPendingChatReplay();
       };
       return socket_1;
     }
@@ -5361,31 +5675,38 @@ function mountChat(page){
     if(isBlank_2(selected))setStatus(state, "Select a participant first");
     else if(isBlank_2(body))setStatus(state, "Message is empty");
     else if(isGroupTarget(selected)){
-      const request_1=New_48(newRequestId("group-send"), selectedGroupId(), body, ["web-chat"]);
-      const pendingId=rememberPending("chat-send", participantId+"->"+selected, "/chat/api/groups/send", request_1);
+      const request_1=New_51(newRequestId("group-send"), selectedGroupId(), body, ["web-chat"]);
+      const pendingId=request_1.commandId;
+      rememberPendingWithId(pendingId, "chat-send", participantId+"->"+selected, "/chat/api/groups/send", request_1);
+      const _1=initial();
+      chatRetryState=New_50(_1.Attempt, _1.TimerArmed, true);
       refreshChatPendingState();
       setStatus(state, "Sending group message; pending command saved in browser DB");
       postJson_2("/chat/api/groups/send", request_1, (reply) => {
         deletePendingThen(pendingId, () => {
+          chatRetryState=initial();
           draft.value="";
           appendMessages([reply.message]);
           cacheAcceptedChatMessage(int64OrZero(reply.streamSequence), reply.message);
           cursor=reply.message.messageId;
           refreshChatPendingState();
           setStatus(state, "Sent "+compactMessageId(reply.message.messageId)+" "+asText_2(reply.deliveryHint));
+          replayPendingChatCommands();
         });
       }, (error) => {
-        deletePendingThen(pendingId, () => {
-          refreshChatPendingState();
-          setStatus(state, error);
-        });
+        setStatus(state, pendingFailure("Group chat send", error));
+        refreshChatPendingState();
+        failPendingChatReplay();
       });
     }
     else {
-      const request_2=New_50(participantId, selected, body, ["web-chat"]);
-      const pendingId_1=rememberPending("chat-send", participantId+"->"+selected, "/chat/api/send", request_2);
-      const wsRequest=New_49("chat-send", pendingId_1, participantId, selected, body, ["web-chat"], participantId, "chat");
+      const pendingId_1=newRequestId("chat-send");
+      const request_2=New_53(pendingId_1, participantId, selected, body, ["web-chat"]);
+      rememberPendingWithId(pendingId_1, "chat-send", participantId+"->"+selected, "/chat/api/send", request_2);
+      const wsRequest=New_52("chat-send", pendingId_1, participantId, selected, body, ["web-chat"], participantId, "chat");
       pendingWsChatIds=pendingWsChatIds.concat([pendingId_1]);
+      const _2=initial();
+      chatRetryState=New_50(_2.Attempt, _2.TimerArmed, true);
       refreshChatPendingState();
       setStatus(state, "Sending through WebSocket; pending command saved in browser DB");
       sendChatSyncFrame(JSON.stringify(wsRequest));
@@ -5397,7 +5718,7 @@ function mountChat(page){
     else if(globalThis.document.body==null)setStatus(state, "Document body is unavailable");
     else {
       try {
-        const rows=map((message) => New_51(asText_2(message.messageId), asText_2(message.fromId), asText_2(message.createdAtUtc), asText_2(message.body)), selectedThreadMessages);
+        const rows=map((message) => New_54(asText_2(message.messageId), asText_2(message.fromId), asText_2(message.createdAtUtc), asText_2(message.body)), selectedThreadMessages);
         const url=URL.createObjectURL(new Blob([concat_2("\n", map((v) => JSON.stringify(v), rows))], {type:"application/x-ndjson;charset=utf-8"}));
         const now=new Date();
         const twoDigits=(value) => value<10?"0"+String(value):String(value);
@@ -5443,10 +5764,10 @@ function mountChat(page){
   groupCreateConfirm.addEventListener("click", () => {
     const groupId=Trim(groupIdInput.value);
     const displayName=Trim(groupNameInput.value);
-    return isBlank_2(groupId)?setStatus(state, "Group id is required"):postJson_2("/chat/api/groups/create", New_52(newRequestId("group-create"), groupId, displayName, [], groupHistoryInput.value, ["web-chat"]), (reply) => {
+    return isBlank_2(groupId)?setStatus(state, "Group id is required"):postJson_2("/chat/api/groups/create", New_55(newRequestId("group-create"), groupId, displayName, [], groupHistoryInput.value, ["web-chat"]), (reply) => {
       const createdTarget=groupTarget(reply.group.groupId);
       if(!exists((row) => sameText(row.target, createdTarget), activityCursors)){
-        activityCursors=activityCursors.concat([New_44(createdTarget, "0")]);
+        activityCursors=activityCursors.concat([New_46(createdTarget, "0")]);
         persistActivity();
       }
       selected=groupTarget(reply.group.groupId);
@@ -5475,6 +5796,9 @@ function mountChat(page){
     }
   });
   draft.addEventListener("keydown", (event) => event.key=="Enter"&&!event.shiftKey?(event.preventDefault(),sendMessage()):null);
+  globalThis.addEventListener("online", replayPendingChatCommands);
+  globalThis.addEventListener("pageshow", replayPendingChatCommands);
+  doc_1().addEventListener("visibilitychange", () => chatIsVisible()?replayPendingChatCommands():null);
   readJson(activityCacheKey, (cached) => {
     let _1;
     setData("activity-cache", cached!=null?"hit":"miss", work);
@@ -5491,7 +5815,13 @@ function mountChat(page){
   globalThis.setInterval(pollActivity, 5000);
   globalThis.setInterval(() => loadParticipants(false), 30000);
   refreshChatPendingState();
+  replayPendingChatCommands();
   loadParticipants(true);
+}
+function mountClientTopLevelPage(page, registration){
+  clear(page);
+  const extraClass=asText_2(registration.cssClass);
+  page.appendChild(setData("page-id", registration.pageId, setData("extension-id", registration.extensionId, element_1("section", isBlank_2(extraClass)?"page client-extension-page":"page client-extension-page "+extraClass, null))));
 }
 function refreshAppendNav(activePath){
   const applyDefinitions=(data) => {
@@ -5578,7 +5908,7 @@ function mountLoginFallback(root){
     errorBox.className="error-box visible";
   };
   const submitLogin=() => {
-    const request_1=New_59(Trim(userName.value), password.value, config.returnUrl, keepSession.checked);
+    const request_1=New_63(Trim(userName.value), password.value, config.returnUrl, keepSession.checked);
     if(isBlank_2(request_1.userName)||isBlank_2(request_1.password))setError("\u8acb\u8f38\u5165\u5e33\u865f\u8207\u5bc6\u78bc\u3002");
     else {
       errorBox.className="error-box";
@@ -5608,7 +5938,7 @@ function mountLoginFallback(root){
 }
 function loginConfig(){
   const node=doc_1().getElementById("ptcs-login-config");
-  return node==null||isBlank_2(node.textContent)?New_58("/login/api/submit", "/login/api/session", "/login/logout", "/actors", "/actors", "ptc_login_session", "\u767b\u5165 PTCS", "\u4f7f\u7528 host \u63d0\u4f9b\u7684\u5e33\u865f\u767b\u5165\u3002\u6b0a\u9650\u7531\u767b\u5165\u5f8c\u53d6\u5f97\u7684 principal \u8207 ACL policy \u6c7a\u5b9a\u3002", "PTCS.Login", "ACL mode"):json(node.textContent);
+  return node==null||isBlank_2(node.textContent)?New_62("/login/api/submit", "/login/api/session", "/login/logout", "/actors", "/actors", "ptc_login_session", "\u767b\u5165 PTCS", "\u4f7f\u7528 host \u63d0\u4f9b\u7684\u5e33\u865f\u767b\u5165\u3002\u6b0a\u9650\u7531\u767b\u5165\u5f8c\u53d6\u5f97\u7684 principal \u8207 ACL policy \u6c7a\u5b9a\u3002", "PTCS.Login", "ACL mode"):json(node.textContent);
 }
 function textOr(fallback, value){
   return isBlank_2(value)?fallback:value;
@@ -5617,7 +5947,7 @@ function pageDefinitionFromWire(wire){
   if(wire==null||asText_2(wire.schema)!="ptc.comm.spa.append-page.definition.v1"||isBlank_2(wire.pageId))return null;
   else {
     const pageId=asText_2(wire.pageId);
-    return Some(New_6(pageId, textOr(pageId, wire.tabId), textOr("/page/"+pageId, wire.path), textOr(pageId, wire.title), textOr(pageId, wire.setName), textOr("raw", wire.shape), asText_2(wire.description), textOr("\"Aster\"", wire.keyPlaceholder), textOr("JSON value", wire.valuePlaceholder), asText_2(wire.defaultKey), arrayOrEmpty_1(wire.tags)));
+    return Some(New_7(pageId, textOr(pageId, wire.tabId), textOr("/page/"+pageId, wire.path), textOr(pageId, wire.title), textOr(pageId, wire.setName), textOr("raw", wire.shape), asText_2(wire.description), textOr("\"Aster\"", wire.keyPlaceholder), textOr("JSON value", wire.valuePlaceholder), asText_2(wire.defaultKey), arrayOrEmpty_1(wire.tags)));
   }
 }
 function hiddenPageFromWire(wire){
@@ -5854,7 +6184,7 @@ function pendingFailure(action, error){
 function rememberPending(kind, target, url, body){
   const payloadJson=JSON.stringify(body);
   const commandId=newPendingCommandId(kind, target, url, payloadJson);
-  writePending(New_10(commandId, currentServerRealityId(), kind, target, url, "POST", payloadJson, "pending"));
+  writePending(New_11(commandId, currentServerRealityId(), kind, target, url, "POST", payloadJson, "pending"));
   return commandId;
 }
 function isActorDynamicPage(page){
@@ -6030,7 +6360,7 @@ function postJsonText(url, payloadJson, onOk, onError){
   options.method="POST";
   options.headers=headers;
   options.body=textOr("{}", payloadJson);
-  (globalThis.fetch(url, options).then((response) => response.text().then((responseBody) => response.ok?onOk(responseBody):onError(isBlank_2(responseBody)?"POST "+String(url)+" "+String(response.status):responseBody))))["catch"]((error) => onError(errorMessage_2(error)));
+  (globalThis.fetch(url, options).then((response) => response.text().then((responseBody) => response.ok?onOk(responseBody):onError(Some(response.status), isBlank_2(responseBody)?"POST "+String(url)+" "+String(response.status):responseBody))))["catch"]((error) => onError(null, errorMessage_2(error)));
 }
 function postJson_2(url, body, onOk, onError){
   const headers=new Headers();
@@ -6059,7 +6389,7 @@ function renderAppendValue(definition, value){
   const head_2=element_1("div", "fcell-head", null);
   append_1(head_2, [element_1("span", "fcell-pill", fcellValueModeLabel(mode, value.tags)), element_1("span", "muted wrap", asText_2(value.valueId)+" / "+asText_2(value.createdAtUtc))]);
   card.appendChild(head_2);
-  const presentationContext=New_55(asText_2(definition.pageId), asText_2(definition.tabId), asText_2(value.valueId), asText_2(value.createdAtUtc), mode, arrayOrEmpty_1(value.tags), asText_2(value.rawValue));
+  const presentationContext=New_59(asText_2(definition.pageId), asText_2(definition.tabId), asText_2(value.valueId), asText_2(value.createdAtUtc), mode, arrayOrEmpty_1(value.tags), asText_2(value.rawValue));
   const m_1=tryResolveReplyPresentation(presentationContext);
   if(m_1!=null&&m_1.$==1){
     const presentation=m_1.$0;
@@ -6227,12 +6557,27 @@ function renderAppendValue(definition, value){
   else _2=null;
   return card;
 }
-function staticNavigationDestinations(){
-  return filter((_1) => _1[0]!="/management"||systemAclAllows("*", "ptcs.management.read"), [["/chat", "Chat"], ["/sets", "Sets"], ["/actors", "Actors"], ["/management", "Management"]]);
+function manifestTopLevelPages(){
+  return sortBy((page) =>[page.order, asText_2(page.label), asText_2(page.pageId), asText_2(page.extensionId)], filter((page) =>!(page==null), collect((extension) => extension==null?[]:arrayOrEmpty_1(extension.topLevelPages), serverClientExtensions())));
 }
-function setHref(href, node){
-  node.setAttribute("href", href);
-  return node;
+function navigationDestinations(){
+  return staticNavigationDestinations().concat(clientTopLevelNavigationDestinations());
+}
+function pageTypeBadge(page){
+  const shapeText=asText_2(page.shape).toLowerCase();
+  if(isActorArguPage(page)){
+    if(shapeText=="fcell-chat")return"aa";
+    else if(shapeText=="actor-argu")return"aa";
+    else if(shapeText=="raw")return"ra";
+    else {
+      const m=findAppendPageShape(page.shape);
+      return m==null?"aa":textOr("aa", m.$0.badge);
+    }
+  }
+  else {
+    const m_1=findAppendPageShape(page.shape);
+    return m_1==null?"R":textOr("?", m_1.$0.badge);
+  }
 }
 function pageTypeClass(page){
   const shapeText=asText_2(page.shape).toLowerCase();
@@ -6258,21 +6603,9 @@ function pageTypeClass(page){
     }
   }
 }
-function pageTypeBadge(page){
-  const shapeText=asText_2(page.shape).toLowerCase();
-  if(isActorArguPage(page)){
-    if(shapeText=="fcell-chat")return"aa";
-    else if(shapeText=="actor-argu")return"aa";
-    else if(shapeText=="raw")return"ra";
-    else {
-      const m=findAppendPageShape(page.shape);
-      return m==null?"aa":textOr("aa", m.$0.badge);
-    }
-  }
-  else {
-    const m_1=findAppendPageShape(page.shape);
-    return m_1==null?"R":textOr("?", m_1.$0.badge);
-  }
+function setHref(href, node){
+  node.setAttribute("href", href);
+  return node;
 }
 function renderTabJumpOptions(jump, activePath, destinations){
   let selectedPath;
@@ -6351,7 +6684,7 @@ function renderViewAsControl(){
   });
   apply.addEventListener("click", () => {
     apply.setAttribute("disabled", "disabled");
-    return postJson_2("/management/api/view-as", New_60(asText_2(chooser.value)), () => {
+    return postJson_2("/management/api/view-as", New_64(asText_2(chooser.value)), () => {
       globalThis.location.reload();
     }, (error) => {
       apply.removeAttribute("disabled");
@@ -6435,7 +6768,7 @@ function renderPageCreator(nav, activePath, pages){
     else {
       const bindingValue=asText_2(binding.value);
       const p=StartsWith(bindingValue, "reuse:")?[bindingValue.substring("reuse:".length), "reuse"]:bindingValue=="new"?["", "new"]:["", ""];
-      const request_1=New_61(pageIdText, titleText, "", shape.value, p[0], p[1], "", "");
+      const request_1=New_65(pageIdText, titleText, "", shape.value, p[0], p[1], "", "");
       const pendingId=rememberPending("append-page-register", textOr(titleText, pageIdText), "/pages/api/register-page", request_1);
       setStatus(status, "Saving");
       postJson_2("/pages/api/register-page", request_1, (reply) => {
@@ -6492,9 +6825,9 @@ function renderPageCreator(nav, activePath, pages){
               setStatus(status, "Replay create page parse failed: "+errorMessage_2(error));
               finishOne();
             }
-          }, (error) => {
-            setStatus(status, pendingFailure("Replay create page", error));
-            finishOne();
+          }, (_1, _2) => {
+            setStatus(status, pendingFailure("Replay create page", _2));
+            return finishOne();
           });
         }, mine);
       }
@@ -6502,8 +6835,9 @@ function renderPageCreator(nav, activePath, pages){
   }
   return wrap;
 }
-function setValueCount(buckets){
-  return fold((_1, _2) => _1+_2, 0, map((bucket) => bucket==null?0:bucket.valueCount, arrayOrEmpty_1(buckets)));
+function writeSetsSnapshot(cacheKey_1, snapshot){
+  const cached=withoutCorrelations(snapshot);
+  writeSnapshotWithWatermark(cacheKey_1, cached, cached.maxSequence, setValueCount(cached.buckets), "sets-state-v2");
 }
 function currentBrowserUser(){
   const userNode=doc_1().getElementById("ptc-comm-user");
@@ -6616,6 +6950,11 @@ function maxMessageSequence(messages){
 function int64OrZero(value){
   const parsed=parseInt(asText_2(value), globalThis.$radix);
   return isNaN(parsed)||parsed<0?0n:BigInt(parsed);
+}
+function rememberPendingWithId(commandId, kind, target, url, body){
+  const payloadJson=JSON.stringify(body);
+  writePending(New_11(commandId, currentServerRealityId(), kind, target, url, "POST", payloadJson, "pending"));
+  return commandId;
 }
 function set_registeredReplyPresentationResolvers(_1){
   _c_1.registeredReplyPresentationResolvers=_1;
@@ -6755,6 +7094,20 @@ function replyPresentationMode(identity){
   const o=tryPick((_1) => _1[0]==identity?Some(_1[1]):null, replyPresentationModes());
   return o==null?"collapsed":o.$0;
 }
+function serverClientExtensions(){
+  const node=doc_1().getElementById("ptc-comm-client-extensions");
+  if(node==null||isBlank_2(node.textContent))return[];
+  else {
+    const o=tryJson(node.textContent);
+    return o==null?[]:o.$0;
+  }
+}
+function staticNavigationDestinations(){
+  return filter((_1) => _1[0]!="/management"||systemAclAllows("*", "ptcs.management.read"), [["/chat", "Chat"], ["/sets", "Sets"], ["/actors", "Actors"], ["/management", "Management"]]);
+}
+function clientTopLevelNavigationDestinations(){
+  return map((page) =>[asText_2(page.path), asText_2(page.label)], manifestTopLevelPages());
+}
 function appendPageShapeOptions(){
   return map((shape) =>[normalizeShapeText(shape.shape), textOr(normalizeShapeText(shape.shape), shape.label)], appendPageShapeRegistry());
 }
@@ -6762,6 +7115,9 @@ function navigationPathForCreatedPage(page){
   const pageId=asText_2(page.pageId);
   const path=asText_2(page.path);
   return exists((alias) => sameTextInvariant(path, alias), ["/fcell-chat", "/fcell-list", "/fcell-grid"])?path:"/page/"+pageId;
+}
+function setValueCount(buckets){
+  return fold((_1, _2) => _1+_2, 0, map((bucket) => bucket==null?0:bucket.valueCount, arrayOrEmpty_1(buckets)));
 }
 function isLive(status){
   const m=asText_2(status).toLowerCase();
@@ -6896,15 +7252,7 @@ function registeredRenderers(){
   return _c_1.registeredRenderers;
 }
 function shapeRegistration(shape, label_1, badge, className){
-  return New_57(normalizeShapeText(shape), textOr(normalizeShapeText(shape), label_1), textOr("?", badge), textOr(normalizeShapeText(shape), className));
-}
-function serverClientExtensions(){
-  const node=doc_1().getElementById("ptc-comm-client-extensions");
-  if(node==null||isBlank_2(node.textContent))return[];
-  else {
-    const o=tryJson(node.textContent);
-    return o==null?[]:o.$0;
-  }
+  return New_61(normalizeShapeText(shape), textOr(normalizeShapeText(shape), label_1), textOr("?", badge), textOr(normalizeShapeText(shape), className));
 }
 function GetFieldNames(o){
   let r=[];
@@ -6936,6 +7284,26 @@ function NewFromSeq(fields){
   }
   return r;
 }
+class Object_1 {
+  Equals(obj){
+    return this===obj;
+  }
+  GetHashCode(){
+    return -1;
+  }
+}
+let _c=Lazy((_i) => class Var_1 extends Object_1 {
+  static {
+    _c=_i(this);
+  }
+  static Create_1(v){
+    return new ConcreteVar(false, {s:Ready(v, [])}, v);
+  }
+  static Set(var_1, value){
+    var_1.Set(value);
+  }
+  static { }
+});
 function Some(Value){
   return{$:1, $0:Value};
 }
@@ -7128,7 +7496,7 @@ function tryResolve(context){
     const p=staticCanvasSummary(payload);
     const title=p[0];
     const elementCount=p[1];
-    return Some(New_56("static-sdui", () => renderSummary(title, elementCount), [], () =>(host) => {
+    return Some(New_60("static-sdui", () => renderSummary(title, elementCount), [], () =>(host) => {
       clearHost(host);
       const doc_2=createSduiCanvasBody(content);
       LoadLocalTemplates("");
@@ -7197,213 +7565,60 @@ function FailWith(msg){
 function toUInt(x){
   return(x<0?Math.ceil(x):Math.floor(x))>>>0;
 }
+function KeyValue(kvp){
+  return[kvp.K, kvp.V];
+}
 function range(min, max_1){
   const count=1+max_1-min;
   return count<=0?[]:init_1(count, (x) => x+min);
 }
-function KeyValue(kvp){
-  return[kvp.K, kvp.V];
-}
-function New(status, count, maxSequence, pages){
-  return{
-    status:status, 
-    count:count, 
-    maxSequence:maxSequence, 
-    pages:pages
-  };
-}
-function iter(f, arr){
-  for(let i=0, _1=arr.length-1;i<=_1;i++)f(arr[i]);
-}
-function tryHead(arr){
-  return arr.length===0?null:Some(arr[0]);
-}
-function concat(xs){
-  return Array.prototype.concat.apply([], ofSeq(xs));
-}
-function distinct(l){
-  return ofSeq(distinct_1(l));
-}
-function sort(arr){
-  return map((t) => t[0], mapi((_1, _2) =>[_2, _1], arr).sort(Compare));
-}
-function map(f, arr){
-  const r=new Array(arr.length);
-  for(let i=0, _1=arr.length-1;i<=_1;i++)r[i]=f(arr[i]);
-  return r;
-}
-function filter(f, arr){
-  const r=[];
-  for(let i=0, _1=arr.length-1;i<=_1;i++)if(f(arr[i]))r.push(arr[i]);
-  return r;
-}
-function tryFind(f, arr){
-  let res, i;
-  res=null;
-  i=0;
-  while(i<arr.length&&res==null)
-    {
-      f(arr[i])?res=Some(arr[i]):void 0;
-      i=i+1;
-    }
-  return res;
-}
-function exists(f, x){
-  let e, i;
-  e=false;
-  i=0;
-  const l=length(x);
-  while(!e&&i<l)
-    if(f(x[i]))e=true;
-    else i=i+1;
-  return e;
-}
-function sortBy(f, arr){
-  return map((t) => t[0], mapi((_1, _2) =>[_2, [f(_2), _1]], arr).sort((_1, _2) => Compare(_1[1], _2[1])));
-}
-function mapi(f, arr){
-  const y=new Array(arr.length);
-  for(let i=0, _1=arr.length-1;i<=_1;i++)y[i]=f(i, arr[i]);
-  return y;
-}
-function iteri(f, arr){
-  for(let i=0, _1=arr.length-1;i<=_1;i++)f(i, arr[i]);
-}
-function skip(i, ar){
-  return i<0?nonNegative():i>ar.length?insufficient():ar.slice(i);
-}
-function collect(f, x){
-  return Array.prototype.concat.apply([], map(f, x));
-}
-function choose(f, arr){
-  const q=[];
-  for(let i=0, _1=arr.length-1;i<=_1;i++){
-    const m=f(arr[i]);
-    if(m==null){ }
-    else q.push(m.$0);
+function cleanCorrelationSnapshots(){
+  if(!correlationCleanupBusy()){
+    set_correlationCleanupBusy(true);
+    const prefix=cacheKey("sets-state-v2", FSharpList.Empty);
+    const finish=() => {
+      set_correlationCleanupBusy(false);
+    };
+    withSnapshotWatermarkStores("readwrite", (_1, _2, _3) => {
+      _1.oncomplete=() => finish();
+      _1.onabort=() => finish();
+      _1.onerror=() => finish();
+      try {
+        _2.openCursor().onsuccess=(event) => {
+          let _4;
+          const cursor=eventResult(event);
+          if(!isMissing(cursor)){
+            const key=cursor.key;
+            if(!isBlank_2(key)&&StartsWith(key, prefix)){
+              const m=tryJson(cursor.value);
+              if(m!=null&&m.$==1){
+                if(!(m.$0==null)){
+                  const snapshot=m.$0;
+                  const clean=withoutCorrelations(snapshot);
+                  if(length(clean.buckets)!==length(arrayOrEmpty_1(snapshot.buckets))){
+                    const a=[JSON.stringify(clean)];
+                    cursor.update.apply(cursor, a);
+                    _4=void _3["delete"](key);
+                  }
+                  else _4=null;
+                }
+                else _4=null;
+              }
+              else _4=null;
+            }
+            else _4=null;
+            cursor["continue"]();
+            return;
+          }
+          else return null;
+        };
+        return;
+      }
+      catch(m){
+        return finish();
+      }
+    }, finish);
   }
-  return q;
-}
-function forall2(f, x1, x2){
-  let a, i;
-  checkLength(x1, x2);
-  a=true;
-  i=0;
-  const l=length(x1);
-  while(a&&i<l)
-    if(f(x1[i], x2[i]))i=i+1;
-    else a=false;
-  return a;
-}
-function tryFindIndex(f, arr){
-  let res, i;
-  res=null;
-  i=0;
-  while(i<arr.length&&res==null)
-    {
-      f(arr[i])?res=Some(i):void 0;
-      i=i+1;
-    }
-  return res;
-}
-function distinctBy(f, a){
-  return ofSeq(distinctBy_1(f, a));
-}
-function fold(f, zero, arr){
-  let acc;
-  acc=zero;
-  for(let i=0, _1=arr.length-1;i<=_1;i++)acc=f(acc, arr[i]);
-  return acc;
-}
-function tryPick(f, arr){
-  let res, i;
-  res=null;
-  i=0;
-  while(i<arr.length&&res==null)
-    {
-      const m=f(arr[i]);
-      if(m!=null&&m.$==1)res=m;
-      i=i+1;
-    }
-  return res;
-}
-function tryLast(arr){
-  const len=arr.length;
-  return len===0?null:Some(arr[len-1]);
-}
-function ofSeq(xs){
-  if(xs instanceof Array)return xs.slice();
-  else if(xs instanceof FSharpList)return ofList(xs);
-  else {
-    const q=[];
-    const o=Get(xs);
-    try {
-      while(o.MoveNext())
-        q.push(o.Current);
-      return q;
-    }
-    finally {
-      const _1=o;
-      if(typeof _1=="object"&&isIDisposable(_1))o.Dispose();
-    }
-  }
-}
-function checkLength(arr1, arr2){
-  if(arr1.length!==arr2.length)FailWith("The arrays have different lengths.");
-}
-function iter2(f, arr1, arr2){
-  checkLength(arr1, arr2);
-  for(let i=0, _1=arr1.length-1;i<=_1;i++)f(arr1[i], arr2[i]);
-}
-function ofList(xs){
-  let l;
-  const q=[];
-  l=xs;
-  while(!(l.$==0))
-    {
-      q.push(head_1(l));
-      l=tail(l);
-    }
-  return q;
-}
-function sortInPlace(arr){
-  mapInPlace_1((t) => t[0], mapiInPlace((_1, _2) =>[_2, _1], arr).sort(Compare));
-}
-function take(n, ar){
-  return n<0?nonNegative():n>ar.length?insufficient():ar.slice(0, n);
-}
-function foldBack(f, arr, zero){
-  let acc;
-  acc=zero;
-  const len=arr.length;
-  for(let i=1, _1=len;i<=_1;i++)acc=f(arr[len-i], acc);
-  return acc;
-}
-function forall(f, x){
-  let a, i;
-  a=true;
-  i=0;
-  const l=length(x);
-  while(a&&i<l)
-    if(f(x[i]))i=i+1;
-    else a=false;
-  return a;
-}
-function pick(f, arr){
-  const m=tryPick(f, arr);
-  return m==null?FailWith("KeyNotFoundException"):m.$0;
-}
-function create(size, value){
-  const r=new Array(size);
-  for(let i=0, _1=size-1;i<=_1;i++)r[i]=value;
-  return r;
-}
-function init(size, f){
-  if(size<0)FailWith("Negative size given.");
-  else null;
-  const r=new Array(size);
-  for(let i=0, _1=size-1;i<=_1;i++)r[i]=f(i);
-  return r;
 }
 function readJson(key, onRead){
   if(isBlank_2(key))onRead(null);
@@ -7430,6 +7645,42 @@ function readJson(key, onRead){
     onRead(null);
   });
 }
+function correlationCleanupBusy(){
+  return _c_1.correlationCleanupBusy;
+}
+function set_correlationCleanupBusy(_1){
+  _c_1.correlationCleanupBusy=_1;
+}
+function withSnapshotWatermarkStores(mode, onStores, onUnavailable){
+  openDb((db) => {
+    try {
+      const a=[[snapshotStore(), watermarkStore()], mode];
+      const tx=db.transaction.apply(db, a);
+      const a_1=[snapshotStore()];
+      let _1=tx.objectStore.apply(tx, a_1);
+      const a_2=[watermarkStore()];
+      let _2=tx.objectStore.apply(tx, a_2);
+      onStores(tx, _1, _2);
+    }
+    catch(m){
+      onUnavailable();
+    }
+  }, onUnavailable);
+}
+function eventResult(event){
+  const target=event.target;
+  return isMissing(target)?null:target.result;
+}
+function isMissing(value){
+  return value==null||Equals(typeof value, "undefined");
+}
+function withoutCorrelations(snapshot){
+  const buckets=filter((bucket) =>!(bucket==null)&&bucket.setName!="message-fabric-correlation", arrayOrEmpty_1(snapshot.buckets));
+  return New_6(fold((_1, _2) => {
+    const b=_2.maxSequence;
+    return Compare(_1, b)===1?_1:b;
+  }, 0n, buckets), buckets);
+}
 function cacheKey(scope, parts){
   return currentServerRealityId()+":"+scope+":"+concat_2(":", map_2((part) => encodeURIComponent(asText_2(part)), parts));
 }
@@ -7446,13 +7697,6 @@ function withStore(storeName, mode, onStore, onUnavailable){
 function snapshotStore(){
   return _c_1.snapshotStore;
 }
-function eventResult(event){
-  const target=event.target;
-  return isMissing(target)?null:target.result;
-}
-function isMissing(value){
-  return value==null||Equals(typeof value, "undefined");
-}
 function readPendingRealitySplit(onRead){
   readAllPendingRaw((commands) => {
     const reality=currentServerRealityId();
@@ -7467,7 +7711,7 @@ function writeWatermark(streamId, newestSequence, cachedCount, source){
     let _3=String(_2);
     const a_1=0;
     let _4=Compare(a_1, cachedCount)===1?a_1:cachedCount;
-    let _5=New_47(streamId, _3, _4, asText_2(source), nowTicks());
+    let _5=New_49(streamId, _3, _4, asText_2(source), nowTicks());
     writeJsonTo(_1, streamId, _5);
     compactSnapshots();
   }
@@ -7662,6 +7906,9 @@ function openDb(onReady, onUnavailable){
     onUnavailable();
   }
 }
+function watermarkStore(){
+  return _c_1.watermarkStore;
+}
 function readAllPendingRaw(onRead){
   withStore(pendingStore(), "readonly", (store) => {
     try {
@@ -7702,9 +7949,6 @@ function writeJsonTo(storeName, key, value){
       null;
     }
   }, () => { });
-}
-function watermarkStore(){
-  return _c_1.watermarkStore;
 }
 function nowTicks(){
   try {
@@ -7781,22 +8025,6 @@ function readAllSnapshotKeys(onRead){
   }, () => {
     onRead([]);
   });
-}
-function withSnapshotWatermarkStores(mode, onStores, onUnavailable){
-  openDb((db) => {
-    try {
-      const a=[[snapshotStore(), watermarkStore()], mode];
-      const tx=db.transaction.apply(db, a);
-      const a_1=[snapshotStore()];
-      let _1=tx.objectStore.apply(tx, a_1);
-      const a_2=[watermarkStore()];
-      let _2=tx.objectStore.apply(tx, a_2);
-      onStores(tx, _1, _2);
-    }
-    catch(m){
-      onUnavailable();
-    }
-  }, onUnavailable);
 }
 function isRebuildableCacheKey(reality, key){
   return!isBlank_2(reality)&&!isBlank_2(key)&&exists((scope) => StartsWith(key, reality+":"+scope+":"), rebuildableCacheScopes());
@@ -7906,6 +8134,207 @@ function ensureStore(storeName, db){
     _1=false;
   }
   if(!_1)db.createObjectStore(storeName);
+}
+function New(status, count, maxSequence, pages){
+  return{
+    status:status, 
+    count:count, 
+    maxSequence:maxSequence, 
+    pages:pages
+  };
+}
+function iter(f, arr){
+  for(let i=0, _1=arr.length-1;i<=_1;i++)f(arr[i]);
+}
+function tryHead(arr){
+  return arr.length===0?null:Some(arr[0]);
+}
+function concat(xs){
+  return Array.prototype.concat.apply([], ofSeq(xs));
+}
+function distinct(l){
+  return ofSeq(distinct_1(l));
+}
+function sort(arr){
+  return map((t) => t[0], mapi((_1, _2) =>[_2, _1], arr).sort(Compare));
+}
+function filter(f, arr){
+  const r=[];
+  for(let i=0, _1=arr.length-1;i<=_1;i++)if(f(arr[i]))r.push(arr[i]);
+  return r;
+}
+function tryFind(f, arr){
+  let res, i;
+  res=null;
+  i=0;
+  while(i<arr.length&&res==null)
+    {
+      f(arr[i])?res=Some(arr[i]):void 0;
+      i=i+1;
+    }
+  return res;
+}
+function map(f, arr){
+  const r=new Array(arr.length);
+  for(let i=0, _1=arr.length-1;i<=_1;i++)r[i]=f(arr[i]);
+  return r;
+}
+function exists(f, x){
+  let e, i;
+  e=false;
+  i=0;
+  const l=length(x);
+  while(!e&&i<l)
+    if(f(x[i]))e=true;
+    else i=i+1;
+  return e;
+}
+function sortBy(f, arr){
+  return map((t) => t[0], mapi((_1, _2) =>[_2, [f(_2), _1]], arr).sort((_1, _2) => Compare(_1[1], _2[1])));
+}
+function mapi(f, arr){
+  const y=new Array(arr.length);
+  for(let i=0, _1=arr.length-1;i<=_1;i++)y[i]=f(i, arr[i]);
+  return y;
+}
+function iteri(f, arr){
+  for(let i=0, _1=arr.length-1;i<=_1;i++)f(i, arr[i]);
+}
+function skip(i, ar){
+  return i<0?nonNegative():i>ar.length?insufficient():ar.slice(i);
+}
+function collect(f, x){
+  return Array.prototype.concat.apply([], map(f, x));
+}
+function choose(f, arr){
+  const q=[];
+  for(let i=0, _1=arr.length-1;i<=_1;i++){
+    const m=f(arr[i]);
+    if(m==null){ }
+    else q.push(m.$0);
+  }
+  return q;
+}
+function forall2(f, x1, x2){
+  let a, i;
+  checkLength(x1, x2);
+  a=true;
+  i=0;
+  const l=length(x1);
+  while(a&&i<l)
+    if(f(x1[i], x2[i]))i=i+1;
+    else a=false;
+  return a;
+}
+function tryFindIndex(f, arr){
+  let res, i;
+  res=null;
+  i=0;
+  while(i<arr.length&&res==null)
+    {
+      f(arr[i])?res=Some(i):void 0;
+      i=i+1;
+    }
+  return res;
+}
+function distinctBy(f, a){
+  return ofSeq(distinctBy_1(f, a));
+}
+function fold(f, zero, arr){
+  let acc;
+  acc=zero;
+  for(let i=0, _1=arr.length-1;i<=_1;i++)acc=f(acc, arr[i]);
+  return acc;
+}
+function tryPick(f, arr){
+  let res, i;
+  res=null;
+  i=0;
+  while(i<arr.length&&res==null)
+    {
+      const m=f(arr[i]);
+      if(m!=null&&m.$==1)res=m;
+      i=i+1;
+    }
+  return res;
+}
+function tryLast(arr){
+  const len=arr.length;
+  return len===0?null:Some(arr[len-1]);
+}
+function ofSeq(xs){
+  if(xs instanceof Array)return xs.slice();
+  else if(xs instanceof FSharpList)return ofList(xs);
+  else {
+    const q=[];
+    const o=Get(xs);
+    try {
+      while(o.MoveNext())
+        q.push(o.Current);
+      return q;
+    }
+    finally {
+      const _1=o;
+      if(typeof _1=="object"&&isIDisposable(_1))o.Dispose();
+    }
+  }
+}
+function checkLength(arr1, arr2){
+  if(arr1.length!==arr2.length)FailWith("The arrays have different lengths.");
+}
+function iter2(f, arr1, arr2){
+  checkLength(arr1, arr2);
+  for(let i=0, _1=arr1.length-1;i<=_1;i++)f(arr1[i], arr2[i]);
+}
+function ofList(xs){
+  let l;
+  const q=[];
+  l=xs;
+  while(!(l.$==0))
+    {
+      q.push(head_1(l));
+      l=tail(l);
+    }
+  return q;
+}
+function sortInPlace(arr){
+  mapInPlace_1((t) => t[0], mapiInPlace((_1, _2) =>[_2, _1], arr).sort(Compare));
+}
+function take(n, ar){
+  return n<0?nonNegative():n>ar.length?insufficient():ar.slice(0, n);
+}
+function pick(f, arr){
+  const m=tryPick(f, arr);
+  return m==null?FailWith("KeyNotFoundException"):m.$0;
+}
+function foldBack(f, arr, zero){
+  let acc;
+  acc=zero;
+  const len=arr.length;
+  for(let i=1, _1=len;i<=_1;i++)acc=f(arr[len-i], acc);
+  return acc;
+}
+function forall(f, x){
+  let a, i;
+  a=true;
+  i=0;
+  const l=length(x);
+  while(a&&i<l)
+    if(f(x[i]))i=i+1;
+    else a=false;
+  return a;
+}
+function create(size, value){
+  const r=new Array(size);
+  for(let i=0, _1=size-1;i<=_1;i++)r[i]=value;
+  return r;
+}
+function init(size, f){
+  if(size<0)FailWith("Negative size given.");
+  else null;
+  const r=new Array(size);
+  for(let i=0, _1=size-1;i<=_1;i++)r[i]=f(i);
+  return r;
 }
 function Equals(a, b){
   let _1;
@@ -8077,6 +8506,10 @@ function New_2(type, requestId, streamKey, count){
     count:count
   };
 }
+function filter_1(f, o){
+  let _1;
+  return o!=null&&o.$==1&&(f(o.$0)&&(_1=o.$0,true))?o:null;
+}
 function get(arr, n){
   checkBounds(arr, n);
   return arr[n];
@@ -8093,10 +8526,6 @@ function set(arr, n, x){
 }
 function New_3(keys, displayName){
   return{keys:keys, displayName:displayName};
-}
-function filter_1(f, o){
-  let _1;
-  return o!=null&&o.$==1&&(f(o.$0)&&(_1=o.$0,true))?o:null;
 }
 function delay(f){
   return{GetEnumerator:() => Get(f())};
@@ -8120,6 +8549,17 @@ function append_2(s1, s2){
     }, (x) => {
       const x_1=x.s;
       if(!Equals(x_1, null))x_1.Dispose();
+    });
+  }};
+}
+function collect_1(f, s){
+  return concat_1(map_1(f, s));
+}
+function map_1(f, s){
+  return{GetEnumerator:() => {
+    const en=Get(s);
+    return new T(null, null, (e) => en.MoveNext()&&(e.c=f(en.Current),true), () => {
+      en.Dispose();
     });
   }};
 }
@@ -8147,47 +8587,6 @@ function distinctBy_1(f, s){
       o.Dispose();
     });
   }};
-}
-function map_1(f, s){
-  return{GetEnumerator:() => {
-    const en=Get(s);
-    return new T(null, null, (e) => en.MoveNext()&&(e.c=f(en.Current),true), () => {
-      en.Dispose();
-    });
-  }};
-}
-function collect_1(f, s){
-  return concat_1(map_1(f, s));
-}
-function choose_1(f, s){
-  return collect_1((x) => {
-    const m=f(x);
-    return m==null?FSharpList.Empty:ofArray([m.$0]);
-  }, s);
-}
-function head(s){
-  const e=Get(s);
-  try {
-    return e.MoveNext()?e.Current:insufficient();
-  }
-  finally {
-    const _1=e;
-    if(typeof _1=="object"&&isIDisposable(_1))e.Dispose();
-  }
-}
-function forall_1(p, s){
-  return!exists_1((x) =>!p(x), s);
-}
-function iter_1(p, s){
-  const e=Get(s);
-  try {
-    while(e.MoveNext())
-      p(e.Current);
-  }
-  finally {
-    const _1=e;
-    if(typeof _1=="object"&&isIDisposable(_1))e.Dispose();
-  }
 }
 function concat_1(ss){
   return{GetEnumerator:() => {
@@ -8224,6 +8623,36 @@ function concat_1(ss){
       if(!Equals(x_1, null))x_1.Dispose();
     });
   }};
+}
+function choose_1(f, s){
+  return collect_1((x) => {
+    const m=f(x);
+    return m==null?FSharpList.Empty:ofArray([m.$0]);
+  }, s);
+}
+function head(s){
+  const e=Get(s);
+  try {
+    return e.MoveNext()?e.Current:insufficient();
+  }
+  finally {
+    const _1=e;
+    if(typeof _1=="object"&&isIDisposable(_1))e.Dispose();
+  }
+}
+function forall_1(p, s){
+  return!exists_1((x) =>!p(x), s);
+}
+function iter_1(p, s){
+  const e=Get(s);
+  try {
+    while(e.MoveNext())
+      p(e.Current);
+  }
+  finally {
+    const _1=e;
+    if(typeof _1=="object"&&isIDisposable(_1))e.Dispose();
+  }
 }
 function exists_1(p, s){
   const e=Get(s);
@@ -8366,7 +8795,7 @@ function max(s){
 function seqEmpty(){
   return FailWith("The input sequence was empty.");
 }
-function New_4(shape, selectedKeyJson, selectedKeys, keyParts, actorAddress, duTypeName, unionCaseNames, submit, composerMode, setComposerMode){
+function New_4(shape, selectedKeyJson, selectedKeys, keyParts, actorAddress, duTypeName, unionCaseNames, valueText, setValue, submit, composerMode, setComposerMode){
   return{
     shape:shape, 
     selectedKeyJson:selectedKeyJson, 
@@ -8375,35 +8804,45 @@ function New_4(shape, selectedKeyJson, selectedKeys, keyParts, actorAddress, duT
     actorAddress:actorAddress, 
     duTypeName:duTypeName, 
     unionCaseNames:unionCaseNames, 
+    valueText:valueText, 
+    setValue:setValue, 
     submit:submit, 
     composerMode:composerMode, 
     setComposerMode:setComposerMode
   };
 }
+function resolveKeys(keys, draft){
+  return!Equals(keys, null)&&keys.length===3&&!IsNullOrEmpty(draft)?[get(keys, 0), get(keys, 1), draft]:keys.slice();
+}
 function New_5(keys){
   return{keys:keys};
 }
-class Object_1 {
-  Equals(obj){
-    return this===obj;
-  }
-  GetHashCode(){
-    return -1;
-  }
-}
-let _c=Lazy((_i) => class Var_1 extends Object_1 {
-  static {
-    _c=_i(this);
-  }
-  static Create_1(v){
-    return new ConcreteVar(false, {s:Ready(v, [])}, v);
-  }
-  static { }
-});
 class Var extends Object_1 { }
-class attr extends Object_1 { }
 function Map(fn, a){
   return CreateLazy(() => Map_1(fn, a()));
+}
+function MapCached(fn, v){
+  return MapCachedBy(Equals, fn, v);
+}
+function MapSeqCachedViewBy(key, conv, view){
+  const state=[new Dictionary("New_5")];
+  return Map((xs) => {
+    const prevState=state[0];
+    const newState=new Dictionary("New_5");
+    const result=mapInPlace((x) => {
+      let node;
+      const k=key(x);
+      if(prevState.ContainsKey(k)){
+        const n=prevState.Item(k);
+        node=(_c.Set(n.r, x),n);
+      }
+      else node=ConvertSeqNode((v) => conv(k, v), x);
+      newState.set_Item(k, node);
+      return node.e;
+    }, ofSeq(xs));
+    state[0]=newState;
+    return result;
+  }, view);
 }
 function CreateLazy(observe){
   const lv={c:null, o:observe};
@@ -8423,12 +8862,28 @@ function CreateLazy(observe){
     else return c;
   };
 }
+function MapCachedBy(eq, fn, a){
+  const vref=[null];
+  return CreateLazy(() => MapCachedBy_1(eq, vref, fn, a()));
+}
+function ConvertSeqNode(conv, value){
+  const var_1=_c.Create_1(value);
+  const view=var_1.View;
+  return{
+    e:conv(view), 
+    r:var_1, 
+    w:view
+  };
+}
 function Const(x){
   const o={s:Forever(x)};
   return() => o;
 }
 function Bind(fn, view){
   return Join(Map(fn, view));
+}
+function Map2(fn, a, a_1){
+  return CreateLazy(() => Map2_1(fn, a(), a_1()));
 }
 function Map2Unit(a, a_1){
   return CreateLazy(() => Map2Unit_1(a(), a_1()));
@@ -8442,7 +8897,7 @@ function Sink(act, a){
   scheduler().Fork(loop);
 }
 function Join(a){
-  return CreateLazy(() => Join_2(a()));
+  return CreateLazy(() => Join_1(a()));
 }
 function MapSeqCached(conv, view){
   return MapSeqCachedBy((x) => x, conv, view);
@@ -8462,6 +8917,37 @@ function MapSeqCachedBy(key, conv, view){
     return result;
   }, view);
 }
+class attr extends Object_1 { }
+class Attr {
+  static Create(name, value){
+    return Attr.A3((el) => {
+      el.setAttribute(name, value);
+    });
+  }
+  static A4(onAfterRender){
+    return Create_2(Attr, {$:4, $0:onAfterRender});
+  }
+  static Concat(xs){
+    const x=ofSeqNonCopying(xs);
+    return TreeReduce(EmptyAttr(), (_1, _2) => AppendTree(_1, _2), x);
+  }
+  static A3(init_2){
+    return Create_2(Attr, {$:3, $0:init_2});
+  }
+  static A1(Item){
+    return Create_2(Attr, {$:1, $0:Item});
+  }
+  static A2(Item1, Item2){
+    return Create_2(Attr, {
+      $:2, 
+      $0:Item1, 
+      $1:Item2
+    });
+  }
+  $;
+  $0;
+  $1;
+}
 class Doc extends Object_1 {
   docNode;
   updates;
@@ -8475,6 +8961,13 @@ class Doc extends Object_1 {
   static get Empty(){
     return Doc.Mk(null, Const());
   }
+  static EmbedView(view){
+    const node=CreateEmbedNode();
+    return Doc.Mk(EmbedDoc(node), Map(() => { }, Bind((doc_2) => {
+      UpdateEmbedNode(node, doc_2.docNode);
+      return doc_2.updates;
+    }, view)));
+  }
   static TextNode(v){
     return Doc.Mk(TextNodeDoc(globalThis.document.createTextNode(v)), Const());
   }
@@ -8482,13 +8975,6 @@ class Doc extends Object_1 {
     const a=Attr.Concat(attr_1);
     const c=Doc.Concat(children);
     return Elt.New(globalThis.document.createElement(name), a, c);
-  }
-  static EmbedView(view){
-    const node=CreateEmbedNode();
-    return Doc.Mk(EmbedDoc(node), Map(() => { }, Bind((doc_2) => {
-      UpdateEmbedNode(node, doc_2.docNode);
-      return doc_2.updates;
-    }, view)));
   }
   static Append(a, b){
     return Doc.Mk(AppendDoc(a.docNode, b.docNode), Map2Unit(a.updates, b.updates));
@@ -8507,14 +8993,14 @@ class Doc extends Object_1 {
   static Mk(node, updates){
     return new Doc(node, updates);
   }
-  static Convert(render, view){
-    return Doc.Flatten(MapSeqCached(render, view));
-  }
   static TextView(txt){
     const node=CreateTextNode();
     return Doc.Mk(TextDoc(node), Map((t) => {
       UpdateTextNode(node, t);
     }, txt));
+  }
+  static Convert(render, view){
+    return Doc.Flatten(MapSeqCached(render, view));
   }
   static Flatten(view){
     return Doc.EmbedView(Map((x) => Doc.Concat(x), view));
@@ -8525,15 +9011,241 @@ class Doc extends Object_1 {
     this.updates=updates;
   }
 }
+class ConcreteVar extends Var {
+  isConst;
+  current;
+  snap;
+  view;
+  id;
+  get View(){
+    return this.view;
+  }
+  Set(v){
+    if(this.isConst)(((_1) => _1("WebSharper.UI: invalid attempt to change value of a Var after calling SetFinal"))((s) => {
+      console.log(s);
+    }));
+    else {
+      Obsolete(this.snap);
+      this.current=v;
+      this.snap={s:Ready(v, [])};
+    }
+  }
+  Get(){
+    return this.current;
+  }
+  UpdateMaybe(f){
+    const m=f(this.Get());
+    if(m!=null&&m.$==1)this.Set(m.$0);
+  }
+  constructor(isConst, initSnap, initValue){
+    super();
+    this.isConst=isConst;
+    this.current=initValue;
+    this.snap=initSnap;
+    this.view=() => this.snap;
+    this.id=Int();
+  }
+}
+function Map_1(fn, sn){
+  const m=sn.s;
+  if(m!=null&&m.$==0)return{s:Forever(fn(m.$0))};
+  else {
+    const res={s:Waiting([], [])};
+    When(sn, (a) => {
+      MarkDone(res, sn, fn(a));
+    }, res);
+    return res;
+  }
+}
+function WhenObsoleteRun(snap, obs){
+  const m=snap.s;
+  if(m==null)obs();
+  else m!=null&&m.$==2?(m.$0,m.$1.push(obs)):m!=null&&m.$==3?(m.$0,m.$1.push(obs)):m.$0;
+}
+function When(snap, avail, obs){
+  const m=snap.s;
+  if(m==null)Obsolete(obs);
+  else if(m!=null&&m.$==2){
+    const v=m.$0;
+    EnqueueSafe(m.$1, obs);
+    avail(v);
+  }
+  else if(m!=null&&m.$==3){
+    const q2=m.$1;
+    m.$0.push(avail);
+    EnqueueSafe(q2, obs);
+  }
+  else avail(m.$0);
+}
+function MarkDone(res, sn, v){
+  const _1=sn.s;
+  if(_1!=null&&_1.$==0)MarkForever(res, v);
+  else MarkReady(res, v);
+}
+function MapCachedBy_1(eq, prev, fn, sn){
+  return Map_1((x) => {
+    let _1;
+    const m=prev[0];
+    if(m!=null&&m.$==1&&(m.$0,eq(x, m.$0[0])&&(_1=[m.$0[0], m.$0[1]],true)))return _1[1];
+    else {
+      const y=fn(x);
+      prev[0]=Some([x, y]);
+      return y;
+    }
+  }, sn);
+}
+function EnqueueSafe(q, x){
+  q.push(x);
+  if(q.length%20===0){
+    const qcopy=q.slice(0);
+    Clear(q);
+    for(let i=0, _1=length(qcopy)-1;i<=_1;i++){
+      const o=get(qcopy, i);
+      if(typeof o=="object")(((sn) => {
+        if(sn.s)q.push(sn);
+      })(o));
+      else(((f) => {
+        q.push(f);
+      })(o));
+    }
+  }
+  else void 0;
+}
+function MarkForever(sn, v){
+  const m=sn.s;
+  if(m!=null&&m.$==3){
+    const q=m.$0;
+    sn.s=Forever(v);
+    for(let i=0, _1=length(q)-1;i<=_1;i++)(get(q, i))(v);
+  }
+  else void 0;
+}
+function MarkReady(sn, v){
+  const m=sn.s;
+  if(m!=null&&m.$==3){
+    const q2=m.$1;
+    const q1=m.$0;
+    sn.s=Ready(v, q2);
+    for(let i=0, _1=length(q1)-1;i<=_1;i++)(get(q1, i))(v);
+  }
+  else void 0;
+}
+function Map2_1(fn, sn1, sn2){
+  const _1=sn1.s;
+  const _2=sn2.s;
+  if(_1!=null&&_1.$==0)return _2!=null&&_2.$==0?{s:Forever(fn(_1.$0, _2.$0))}:Map2Opt1(fn, _1.$0, sn2);
+  else if(_2!=null&&_2.$==0)return Map2Opt2(fn, _2.$0, sn1);
+  else {
+    const res={s:Waiting([], [])};
+    const cont=() => {
+      const m=res.s;
+      if(!(m!=null&&m.$==0||m!=null&&m.$==2)){
+        const _3=ValueAndForever(sn1);
+        const _4=ValueAndForever(sn2);
+        if(_3!=null&&_3.$==1)if(_4!=null&&_4.$==1)if(_3.$0[1]&&_4.$0[1])MarkForever(res, fn(_3.$0[0], _4.$0[0]));
+        else MarkReady(res, fn(_3.$0[0], _4.$0[0]));
+      }
+    };
+    When(sn1, cont, res);
+    When(sn2, cont, res);
+    return res;
+  }
+}
+function Map2Unit_1(sn1, sn2){
+  const _1=sn1.s;
+  const _2=sn2.s;
+  if(_1!=null&&_1.$==0)return _2!=null&&_2.$==0?{s:Forever(null)}:sn2;
+  else if(_2!=null&&_2.$==0)return sn1;
+  else {
+    const res={s:Waiting([], [])};
+    const cont=() => {
+      const m=res.s;
+      if(!(m!=null&&m.$==0||m!=null&&m.$==2)){
+        const _3=ValueAndForever(sn1);
+        const _4=ValueAndForever(sn2);
+        if(_3!=null&&_3.$==1)if(_4!=null&&_4.$==1)if(_3.$0[1]&&_4.$0[1])MarkForever(res, null);
+        else MarkReady(res, null);
+      }
+    };
+    When(sn1, cont, res);
+    When(sn2, cont, res);
+    return res;
+  }
+}
+function WhenRun(snap, avail, obs){
+  const m=snap.s;
+  if(m==null)obs();
+  else if(m!=null&&m.$==2){
+    const v=m.$0;
+    m.$1.push(obs);
+    avail(v);
+  }
+  else if(m!=null&&m.$==3){
+    const q2=m.$1;
+    m.$0.push(avail);
+    q2.push(obs);
+  }
+  else avail(m.$0);
+}
+function Join_1(snap){
+  const res={s:Waiting([], [])};
+  When(snap, (x) => {
+    const y=x();
+    When(y, (v) => {
+      let _1;
+      const _2=y.s;
+      if(_2!=null&&_2.$==0){
+        const _3=snap.s;
+        _1=_3!=null&&_3.$==0;
+      }
+      else _1=false;
+      if(_1)MarkForever(res, v);
+      else MarkReady(res, v);
+    }, res);
+  }, res);
+  return res;
+}
+function Map2Opt1(fn, x, sn2){
+  return Map_1((y) => fn(x, y), sn2);
+}
+function Map2Opt2(fn, y, sn1){
+  return Map_1((x) => fn(x, y), sn1);
+}
+function ValueAndForever(snap){
+  const m=snap.s;
+  return m!=null&&m.$==0?Some([m.$0, true]):m!=null&&m.$==2?Some([m.$0, false]):null;
+}
+function Copy(sn){
+  const m=sn.s;
+  if(m==null)return sn;
+  else if(m!=null&&m.$==2){
+    const res={s:Ready(m.$0, [])};
+    WhenObsolete(sn, res);
+    return res;
+  }
+  else if(m!=null&&m.$==3){
+    const res_1={s:Waiting([], [])};
+    When(sn, (v) => {
+      MarkDone(res_1, sn, v);
+    }, res_1);
+    return res_1;
+  }
+  else return sn;
+}
+function WhenObsolete(snap, obs){
+  const m=snap.s;
+  if(m==null)Obsolete(obs);
+  else m!=null&&m.$==2?(m.$0,EnqueueSafe(m.$1, obs)):m!=null&&m.$==3?(m.$0,EnqueueSafe(m.$1, obs)):m.$0;
+}
 function LoadLocalTemplates(baseName){
   !LocalTemplatesLoaded()?(set_LocalTemplatesLoaded(true),LoadNestedTemplates(globalThis.document.body, "")):void 0;
   LoadedTemplates().set_Item(baseName, LoadedTemplateFile(""));
 }
 function LocalTemplatesLoaded(){
-  return _c_4.LocalTemplatesLoaded;
+  return _c_5.LocalTemplatesLoaded;
 }
 function set_LocalTemplatesLoaded(_1){
-  _c_4.LocalTemplatesLoaded=_1;
+  _c_5.LocalTemplatesLoaded=_1;
 }
 function LoadNestedTemplates(root, baseName){
   const loadedTpls=LoadedTemplateFile(baseName);
@@ -8581,7 +9293,7 @@ function LoadNestedTemplates(root, baseName){
     prepareTemplate(head(rawTpls.Keys));
 }
 function LoadedTemplates(){
-  return _c_4.LoadedTemplates;
+  return _c_5.LoadedTemplates;
 }
 function LoadedTemplateFile(name){
   let o;
@@ -8662,7 +9374,7 @@ function PrepareTemplateStrict(baseName, name, fakeroot, prepareLocalTemplate){
               for(let i=0, _6=attrs.length-1;i<=_6;i++){
                 const name_3=attrs.item(i).name.toLowerCase();
                 const m_1=attrs.item(i).nodeValue;
-                let _4=m_1!=null&&m_1.length===0?name_3:m_1.toLowerCase();
+                let _4=m_1==""?name_3:m_1.toLowerCase();
                 mappings.set_Item(name_3, _4);
                 if(!usedHoles.SAdd(name_3))console.warn("Hole mapped twice", name_3);
               }
@@ -8823,7 +9535,7 @@ function PrepareSingleTemplate(baseName, name, el){
   };
 }
 function TextHoleRE(){
-  return _c_4.TextHoleRE;
+  return _c_5.TextHoleRE;
 }
 let _c_1=Lazy((_i) => class $StartupCode_Client {
   static {
@@ -8831,6 +9543,7 @@ let _c_1=Lazy((_i) => class $StartupCode_Client {
   }
   static requestSeq;
   static pendingCommandSeq;
+  static correlationCleanupBusy;
   static rebuildableCacheScopes;
   static maxSnapshotRecords;
   static watermarkStore;
@@ -8868,100 +9581,13 @@ let _c_1=Lazy((_i) => class $StartupCode_Client {
     this.watermarkStore="streamWatermarks";
     this.maxSnapshotRecords=256;
     this.rebuildableCacheScopes=["append-pages-definitions", "chat-participants-v2", "chat-thread", "sets-state-v2", "append-page-state", "append-page-keys", "actors-snapshot"];
+    this.correlationCleanupBusy=false;
     this.pendingCommandSeq=0;
     this.requestSeq=0;
   }
 });
-function TrimEnd(s, t){
-  let i, go;
-  if(Equals(t, null)||t.length==0)return TrimEndWS(s);
-  else {
-    i=s.length-1;
-    go=true;
-    while(i>=0&&go)
-      ((() => {
-        const c=s[i];
-        return exists((y) => c===y, t)?void(i=i-1):void(go=false);
-      })());
-    return Substring(s, 0, i+1);
-  }
-}
-function concat_2(separator, strings){
-  return ofSeq(strings).join(separator);
-}
-function Trim(s){
-  return s.replace(new RegExp("^\\s+"), "").replace(new RegExp("\\s+$"), "");
-}
-function TrimEndWS(s){
-  return s.replace(new RegExp("\\s+$"), "");
-}
-function Replace(subject, search, replace){
-  function replaceLoop(subj){
-    const index=subj.indexOf(search);
-    if(index!==-1){
-      const replaced=ReplaceOnce(subj, search, replace);
-      const nextStartIndex=index+replace.length;
-      return Substring(replaced, 0, index+replace.length)+replaceLoop(replaced.substring(nextStartIndex));
-    }
-    else return subj;
-  }
-  return replaceLoop(subject);
-}
-function StartsWith(t, s){
-  return t.substring(0, s.length)==s;
-}
-function TrimStart(s, t){
-  let i, go;
-  if(Equals(t, null)||t.length==0)return TrimStartWS(s);
-  else {
-    i=0;
-    go=true;
-    while(i<s.length&&go)
-      ((() => {
-        const c=s[i];
-        return exists((y) => c===y, t)?void(i=i+1):void(go=false);
-      })());
-    return s.substring(i);
-  }
-}
-function EndsWith(x, s){
-  return x.substring(x.length-s.length)==s;
-}
-function IsNullOrWhiteSpace(x){
-  return x==null||(new RegExp("^\\s*$")).test(x);
-}
-function Join_1(sep, values){
-  return values.join(sep);
-}
-function Substring(s, ix, ct){
-  return s.substr(ix, ct);
-}
-function ReplaceOnce(string_1, search, replace){
-  return string_1.replace(search, replace);
-}
-function TrimStartWS(s){
-  return s.replace(new RegExp("^\\s+"), "");
-}
-function SplitChars(s, sep, opts){
-  return Split(s, new RegExp("["+RegexEscape(sep.join(""))+"]"), opts);
-}
-function IsNullOrEmpty(x){
-  return x==null||x=="";
-}
-function Split(s, pat, opts){
-  return opts===1?filter((x) => x!=="", SplitWith(s, pat)):SplitWith(s, pat);
-}
-function RegexEscape(s){
-  return s.replace(new RegExp("[-\\/\\\\^$*+?.()|[\\]{}]", "g"), "\\$&");
-}
-function SplitWith(str, pat){
-  return str.split(pat);
-}
-function forall_2(f, s){
-  return forall_1(f, protect(s));
-}
-function protect(s){
-  return s==null?"":s;
+function New_6(maxSequence, buckets){
+  return{maxSequence:maxSequence, buckets:buckets};
 }
 class FSharpList {
   static Empty=Create_2(FSharpList, {$:0});
@@ -8991,13 +9617,104 @@ class FSharpList {
   $0;
   $1;
 }
+function TrimEnd(s, t){
+  let i, go;
+  if(Equals(t, null)||t.length==0)return TrimEndWS(s);
+  else {
+    i=s.length-1;
+    go=true;
+    while(i>=0&&go)
+      ((() => {
+        const c=s[i];
+        return exists((y) => c===y, t)?void(i=i-1):void(go=false);
+      })());
+    return Substring(s, 0, i+1);
+  }
+}
+function concat_2(separator, strings){
+  return ofSeq(strings).join(separator);
+}
+function Trim(s){
+  return s.replace(new RegExp("^\\s+"), "").replace(new RegExp("\\s+$"), "");
+}
+function IsNullOrEmpty(x){
+  return x==null||x=="";
+}
+function StartsWith(t, s){
+  return t.substring(0, s.length)==s;
+}
+function TrimEndWS(s){
+  return s.replace(new RegExp("\\s+$"), "");
+}
+function Replace(subject, search, replace){
+  function replaceLoop(subj){
+    const index=subj.indexOf(search);
+    if(index!==-1){
+      const replaced=ReplaceOnce(subj, search, replace);
+      const nextStartIndex=index+replace.length;
+      return Substring(replaced, 0, index+replace.length)+replaceLoop(replaced.substring(nextStartIndex));
+    }
+    else return subj;
+  }
+  return replaceLoop(subject);
+}
+function TrimStart(s, t){
+  let i, go;
+  if(Equals(t, null)||t.length==0)return TrimStartWS(s);
+  else {
+    i=0;
+    go=true;
+    while(i<s.length&&go)
+      ((() => {
+        const c=s[i];
+        return exists((y) => c===y, t)?void(i=i+1):void(go=false);
+      })());
+    return s.substring(i);
+  }
+}
+function EndsWith(x, s){
+  return x.substring(x.length-s.length)==s;
+}
+function IsNullOrWhiteSpace(x){
+  return x==null||(new RegExp("^\\s*$")).test(x);
+}
+function Join_2(sep, values){
+  return values.join(sep);
+}
+function Substring(s, ix, ct){
+  return s.substr(ix, ct);
+}
+function ReplaceOnce(string_1, search, replace){
+  return string_1.replace(search, replace);
+}
+function TrimStartWS(s){
+  return s.replace(new RegExp("^\\s+"), "");
+}
+function SplitChars(s, sep, opts){
+  return Split(s, new RegExp("["+RegexEscape(sep.join(""))+"]"), opts);
+}
+function Split(s, pat, opts){
+  return opts===1?filter((x) => x!=="", SplitWith(s, pat)):SplitWith(s, pat);
+}
+function RegexEscape(s){
+  return s.replace(new RegExp("[-\\/\\\\^$*+?.()|[\\]{}]", "g"), "\\$&");
+}
+function SplitWith(str, pat){
+  return str.split(pat);
+}
+function forall_2(f, s){
+  return forall_1(f, protect(s));
+}
+function protect(s){
+  return s==null?"":s;
+}
 function TryParse(s, r){
   return TryParse_2(s, -2147483648, 2147483647, r);
 }
 function TryParse_1(s, r){
   return TryParseBigInt(s, -9223372036854775808n, 9223372036854775807n, r);
 }
-function New_6(pageId, tabId, path, title, setName, shape, description, keyPlaceholder, valuePlaceholder, defaultKey, tags){
+function New_7(pageId, tabId, path, title, setName, shape, description, keyPlaceholder, valuePlaceholder, defaultKey, tags){
   return{
     pageId:pageId, 
     tabId:tabId, 
@@ -9012,7 +9729,7 @@ function New_6(pageId, tabId, path, title, setName, shape, description, keyPlace
     tags:tags
   };
 }
-function New_7(pageId, mode, setName, keys){
+function New_8(pageId, mode, setName, keys){
   return{
     pageId:pageId, 
     mode:mode, 
@@ -9020,7 +9737,7 @@ function New_7(pageId, mode, setName, keys){
     keys:keys
   };
 }
-function New_8(streamPageId, lineageKind, legacyPageIdAlias, readsLegacyPageStreams, readRepairPolicy){
+function New_9(streamPageId, lineageKind, legacyPageIdAlias, readsLegacyPageStreams, readRepairPolicy){
   return{
     streamPageId:streamPageId, 
     lineageKind:lineageKind, 
@@ -9029,7 +9746,7 @@ function New_8(streamPageId, lineageKind, legacyPageIdAlias, readsLegacyPageStre
     readRepairPolicy:readRepairPolicy
   };
 }
-function New_9(streamPageId, lineageKind, legacyPageIdAlias, readsLegacyPageStreams, readRepairPolicy, candidateValueStreamKeys, candidateValueStreamCount, candidateKeyRegistryStreamKeys, candidateKeyRegistryStreamCount){
+function New_10(streamPageId, lineageKind, legacyPageIdAlias, readsLegacyPageStreams, readRepairPolicy, candidateValueStreamKeys, candidateValueStreamCount, candidateKeyRegistryStreamKeys, candidateKeyRegistryStreamCount){
   return{
     streamPageId:streamPageId, 
     lineageKind:lineageKind, 
@@ -9042,7 +9759,10 @@ function New_9(streamPageId, lineageKind, legacyPageIdAlias, readsLegacyPageStre
     candidateKeyRegistryStreamCount:candidateKeyRegistryStreamCount
   };
 }
-function New_10(commandId, serverRealityId, kind, target, url, method, payloadJson, status){
+function tryAcceptPrompt(current, prompt, key, shift, ctrl, alt, meta, composing){
+  return key=="Tab"&&!(shift||ctrl||alt||meta||composing)&&IsNullOrEmpty(current)&&!IsNullOrWhiteSpace(prompt)?Some(prompt):null;
+}
+function New_11(commandId, serverRealityId, kind, target, url, method, payloadJson, status){
   return{
     commandId:commandId, 
     serverRealityId:serverRealityId, 
@@ -9059,6 +9779,39 @@ function ofArray(arr){
   r=FSharpList.Empty;
   for(let i=length(arr)-1, _1=0;i>=_1;i--)r=FSharpList.Cons(get(arr, i), r);
   return r;
+}
+function rev_1(l){
+  let res, r;
+  res=FSharpList.Empty;
+  r=l;
+  while(r.$==1)
+    {
+      res=FSharpList.Cons(r.$0, res);
+      r=r.$1;
+    }
+  return res;
+}
+function map_2(f, x){
+  let r, l, go;
+  if(x.$==0)return x;
+  else {
+    const res=Create_2(FSharpList, {$:1});
+    r=res;
+    l=x;
+    go=true;
+    while(go)
+      {
+        r.$0=f(l.$0);
+        l=l.$1;
+        if(l.$==0)go=false;
+        else {
+          const t=Create_2(FSharpList, {$:1});
+          r=(r.$1=t,t);
+        }
+      }
+    r.$1=FSharpList.Empty;
+    return res;
+  }
 }
 function ofSeq_1(s){
   if(s instanceof FSharpList)return s;
@@ -9089,28 +9842,6 @@ function ofSeq_1(s){
       const _1=e;
       if(typeof _1=="object"&&isIDisposable(_1))e.Dispose();
     }
-  }
-}
-function map_2(f, x){
-  let r, l, go;
-  if(x.$==0)return x;
-  else {
-    const res=Create_2(FSharpList, {$:1});
-    r=res;
-    l=x;
-    go=true;
-    while(go)
-      {
-        r.$0=f(l.$0);
-        l=l.$1;
-        if(l.$==0)go=false;
-        else {
-          const t=Create_2(FSharpList, {$:1});
-          r=(r.$1=t,t);
-        }
-      }
-    r.$1=FSharpList.Empty;
-    return res;
   }
 }
 function length_1(l){
@@ -9181,7 +9912,7 @@ function head_1(l){
 function listEmpty(){
   return FailWith("The input list was empty.");
 }
-function New_11(status, page, bucketCount, maxSequence, keyMaxSequence, lineage, lineageHealth, buckets){
+function New_12(status, page, bucketCount, maxSequence, keyMaxSequence, lineage, lineageHealth, buckets){
   return{
     status:status, 
     page:page, 
@@ -9193,7 +9924,7 @@ function New_11(status, page, bucketCount, maxSequence, keyMaxSequence, lineage,
     buckets:buckets
   };
 }
-function New_12(keyId, keys, displayName, setName, valueCount, minSequence, maxSequence, updatedAtUtc, values){
+function New_13(keyId, keys, displayName, setName, valueCount, minSequence, maxSequence, updatedAtUtc, values){
   return{
     keyId:keyId, 
     keys:keys, 
@@ -9206,7 +9937,7 @@ function New_12(keyId, keys, displayName, setName, valueCount, minSequence, maxS
     values:values
   };
 }
-function New_13(pageId, keyJson, valueText, direction, tags){
+function New_14(pageId, keyJson, valueText, direction, tags){
   return{
     pageId:pageId, 
     keyJson:keyJson, 
@@ -9215,7 +9946,7 @@ function New_13(pageId, keyJson, valueText, direction, tags){
     tags:tags
   };
 }
-function New_14(pageId, keyJson, keyMode, displayName){
+function New_15(pageId, keyJson, keyMode, displayName){
   return{
     pageId:pageId, 
     keyJson:keyJson, 
@@ -9223,7 +9954,7 @@ function New_14(pageId, keyJson, keyMode, displayName){
     displayName:displayName
   };
 }
-function New_15(pageId, keyJson, rawArgu, tags){
+function New_16(pageId, keyJson, rawArgu, tags){
   return{
     pageId:pageId, 
     keyJson:keyJson, 
@@ -9231,13 +9962,13 @@ function New_15(pageId, keyJson, rawArgu, tags){
     tags:tags
   };
 }
-function New_16(pageId){
+function New_17(pageId){
   return{pageId:pageId};
 }
-function New_17(pageId, keyId){
+function New_18(pageId, keyId){
   return{pageId:pageId, keyId:keyId};
 }
-function New_18(type, requestId, pageId, title, setName, streamKey, actorAddress, rawArgu, renderMode, tags, browserId, tabId){
+function New_19(type, requestId, pageId, title, setName, streamKey, actorAddress, rawArgu, renderMode, tags, browserId, tabId){
   return{
     type:type, 
     requestId:requestId, 
@@ -9253,7 +9984,7 @@ function New_18(type, requestId, pageId, title, setName, streamKey, actorAddress
     tabId:tabId
   };
 }
-function New_19(type, requestId, pageId, title, setName, streamKey, keyJson, valueText, direction, renderMode, idempotencyKey, tags, browserId, tabId){
+function New_20(type, requestId, pageId, title, setName, streamKey, keyJson, valueText, direction, renderMode, idempotencyKey, tags, browserId, tabId){
   return{
     type:type, 
     requestId:requestId, 
@@ -9271,7 +10002,7 @@ function New_19(type, requestId, pageId, title, setName, streamKey, keyJson, val
     tabId:tabId
   };
 }
-function New_20(type, requestId, streamKey, payload, sourceKind, renderMode, idempotencyKey, tags, browserId, tabId){
+function New_21(type, requestId, streamKey, payload, sourceKind, renderMode, idempotencyKey, tags, browserId, tabId){
   return{
     type:type, 
     requestId:requestId, 
@@ -9285,7 +10016,7 @@ function New_20(type, requestId, streamKey, payload, sourceKind, renderMode, ide
     tabId:tabId
   };
 }
-function New_21(keyId, setName, keys, valueCount, maxSequence, updatedAtUtc, values){
+function New_22(keyId, setName, keys, valueCount, maxSequence, updatedAtUtc, values){
   return{
     keyId:keyId, 
     setName:setName, 
@@ -9295,9 +10026,6 @@ function New_21(keyId, setName, keys, valueCount, maxSequence, updatedAtUtc, val
     updatedAtUtc:updatedAtUtc, 
     values:values
   };
-}
-function New_22(maxSequence, buckets){
-  return{maxSequence:maxSequence, buckets:buckets};
 }
 function New_23(valueId, keys, createdAtUtc, value, tags){
   return{
@@ -9479,6 +10207,23 @@ function New_30(ServerRealityId, RemovedSnapshots, RemovedWatermarks, RetainedSn
     RetainedWatermarks:RetainedWatermarks
   };
 }
+function New_31(scopeKind, participantId, peerId, expectedWriterOwnerId, expectedProjectionEpochId){
+  return{
+    scopeKind:scopeKind, 
+    participantId:participantId, 
+    peerId:peerId, 
+    expectedWriterOwnerId:expectedWriterOwnerId, 
+    expectedProjectionEpochId:expectedProjectionEpochId
+  };
+}
+function New_32(operationId, planHash, expectedNextGroup, maxGroups){
+  return{
+    operationId:operationId, 
+    planHash:planHash, 
+    expectedNextGroup:expectedNextGroup, 
+    maxGroups:maxGroups
+  };
+}
 function mount(root, access){
   let disposed, selected, generation, current, knownAuthority, observation, acceptedObservation, stored, rows, storageProblem, busy, resultRequest, refreshRead, refreshPending, recover;
   const node=(tag, testId, text) => {
@@ -9587,7 +10332,7 @@ function mount(root, access){
     const candidate=Some([read.authorityRealm, read.actorParticipantId]);
     return ticket<acceptedObservation&&!Equals(knownAuthority, candidate)?false:(ticket>=acceptedObservation?(acceptedObservation=ticket,knownAuthority=candidate):void 0,true);
   };
-  const context=(read) => New_62(access.IsAuthenticatedHuman(), access.ViewAsActive()||read.viewAsActive, read.authorityRealm, access.ActorHint(), read.wallet.participantId, access.CanRead(read.wallet.participantId), access.CanTopUp(read.wallet.participantId));
+  const context=(read) => New_66(access.IsAuthenticatedHuman(), access.ViewAsActive()||read.viewAsActive, read.authorityRealm, access.ActorHint(), read.wallet.participantId, access.CanRead(read.wallet.participantId), access.CanTopUp(read.wallet.participantId));
   const hasPending=(read) => exists((item) => item.intent.authorityRealm==read.authorityRealm&&item.intent.actorParticipantId==read.actorParticipantId&&item.intent.payload.participantId==read.wallet.participantId, stored);
   const updateControls=() => {
     let canSubmit;
@@ -9676,7 +10421,7 @@ function mount(root, access){
             const _4=a;
             return(_5) => add(_4, _5);
           })(pendingHost))([host]));
-          rows=rows.concat([New_66(item, host, status, query, retry)]);
+          rows=rows.concat([New_70(item, host, status, query, retry)]);
           return;
         }
         else return null;
@@ -9771,7 +10516,7 @@ function mount(root, access){
     }, fields);
     updateControls();
     if(!disposed&&length(selected)===1){
-      const ticket=New_67(generation, get(selected, 0));
+      const ticket=New_71(generation, get(selected, 0));
       target.textContent=ticket.participantId;
       if(access.IsAuthenticatedHuman()&&access.CanRead(ticket.participantId)){
         readStatus.textContent="\u8b80\u53d6\u4e2d\u2026";
@@ -9781,7 +10526,7 @@ function mount(root, access){
             let _1;
             if(reply.$==0){
               const value=reply.$0;
-              const m=acceptRead(ticket, New_67(generation, length(selected)===1?get(selected, 0):""), access.ActorHint(), value);
+              const m=acceptRead(ticket, New_71(generation, length(selected)===1?get(selected, 0):""), access.ActorHint(), value);
               if(m.$==1)_1=readStatus.textContent=m.$0;
               else if(acceptAuthority(observationTicket, m.$0)){
                 const value_1=m.$0;
@@ -9819,7 +10564,7 @@ function mount(root, access){
         if(m.$==0){
           const intent=m.$0;
           try {
-            const item=New_64(storageKey(intent), JSON.stringify(intent), intent);
+            const item=New_68(storageKey(intent), JSON.stringify(intent), intent);
             if(readStored(item.key)==null){
               globalThis.localStorage.setItem(item.key, item.serialized);
               const m_1=confirmStored(item, item.key, readStored(item.key));
@@ -9853,7 +10598,7 @@ function mount(root, access){
   globalThis.addEventListener("focus", focused);
   refreshPending();
   updateControls();
-  return New_32((values) => {
+  return New_34((values) => {
     const next=distinct(values);
     if(!Equals(next, selected)){
       selected=next;
@@ -9918,12 +10663,12 @@ function storageKey(intent){
   return storagePrefix()+concat_2("/", map((u) => encodeURIComponent(u), [intent.authorityRealm, intent.actorParticipantId, intent.payload.requestId]));
 }
 function storagePrefix(){
-  return _c_5.storagePrefix;
+  return _c_6.storagePrefix;
 }
 function decodeStored(key, serialized){
   try {
     const intent=parse(serialized);
-    return stringFields(intent, ["authorityRealm", "actorParticipantId"])&&stringFields(intent.payload, ["contractVersion", "requestId", "participantId", "amountUnits", "reason", "expectedWalletRevision"])&&nonblank(intent.authorityRealm)&&validId(intent.actorParticipantId)&&validPayload(intent.payload)&&storageKey(intent)==key?Some(New_64(key, serialized, intent)):null;
+    return stringFields(intent, ["authorityRealm", "actorParticipantId"])&&stringFields(intent.payload, ["contractVersion", "requestId", "participantId", "amountUnits", "reason", "expectedWalletRevision"])&&nonblank(intent.authorityRealm)&&validId(intent.actorParticipantId)&&validPayload(intent.payload)&&storageKey(intent)==key?Some(New_68(key, serialized, intent)):null;
   }
   catch(m){
     return null;
@@ -9959,7 +10704,7 @@ function snapshotShape(value){
 function isString(value){
   return Equals(typeof value, "string");
 }
-function New_31(IsAuthenticatedHuman, ActorHint, ViewAsActive, CanRead, CanTopUp){
+function New_33(IsAuthenticatedHuman, ActorHint, ViewAsActive, CanRead, CanTopUp){
   return{
     IsAuthenticatedHuman:IsAuthenticatedHuman, 
     ActorHint:ActorHint, 
@@ -10010,8 +10755,8 @@ function freeze(context, read, requestId, amount, reason, hasUnresolvedPending){
   else {
     const m=contextError(context, read.authorityRealm, read.actorParticipantId, read.wallet.participantId);
     if(m==null){
-      const payload=New_65("ptc.wallet/1", requestId, read.wallet.participantId, amount, reason, read.wallet.revision);
-      return!validPayload(payload)?Error_1("invalid-input"):Ok(New_63(read.authorityRealm, read.actorParticipantId, payload));
+      const payload=New_69("ptc.wallet/1", requestId, read.wallet.participantId, amount, reason, read.wallet.revision);
+      return!validPayload(payload)?Error_1("invalid-input"):Ok(New_67(read.authorityRealm, read.actorParticipantId, payload));
     }
     else return Error_1(m.$0);
   }
@@ -10034,7 +10779,7 @@ function control(c){
 function validateUnits(allowZero, value){
   return!(value==null)&&value.length>0&&value.length<=19&&(value.length===1||value[0]!=="0")&&forall_1((c) => c>="0"&&c<="9", value)&&(allowZero||value!="0")&&(value.length<19||Compare(value, "9223372036854775807")<=0);
 }
-function New_32(SetSelection, Refresh, Dispose){
+function New_34(SetSelection, Refresh, Dispose){
   return{
     SetSelection:SetSelection, 
     Refresh:Refresh, 
@@ -10086,19 +10831,19 @@ class ListModel extends Object_1 {
     }
   }
 }
-function New_33(pageId, tabId){
+function New_35(pageId, tabId){
   return{pageId:pageId, tabId:tabId};
 }
-function New_34(pages){
+function New_36(pages){
   return{pages:pages};
 }
-function New_35(sets){
+function New_37(sets){
   return{sets:sets};
 }
-function New_36(setName, keys){
+function New_38(setName, keys){
   return{setName:setName, keys:keys};
 }
-function New_37(commandId, groupId, expectedRevision, participantId, displayName, role, historyPolicy, includeHistoryBeforeFirstJoin){
+function New_39(commandId, groupId, expectedRevision, participantId, displayName, role, historyPolicy, includeHistoryBeforeFirstJoin){
   return{
     commandId:commandId, 
     groupId:groupId, 
@@ -10110,49 +10855,76 @@ function New_37(commandId, groupId, expectedRevision, participantId, displayName
     includeHistoryBeforeFirstJoin:includeHistoryBeforeFirstJoin
   };
 }
-function New_38(participantId){
+function New_40(participantId){
   return{participantId:participantId};
 }
-function New_39(participants){
+function New_41(participants){
   return{participants:participants};
 }
-class Attr {
-  static Create(name, value){
-    return Attr.A3((el) => {
-      el.setAttribute(name, value);
-    });
-  }
-  static A4(onAfterRender){
-    return Create_2(Attr, {$:4, $0:onAfterRender});
-  }
-  static Concat(xs){
-    const x=ofSeqNonCopying(xs);
-    return TreeReduce(EmptyAttr(), (_1, _2) => AppendTree(_1, _2), x);
-  }
-  static A3(init_2){
-    return Create_2(Attr, {$:3, $0:init_2});
-  }
-  static A1(Item){
-    return Create_2(Attr, {$:1, $0:Item});
-  }
-  static A2(Item1, Item2){
-    return Create_2(Attr, {
-      $:2, 
-      $0:Item1, 
-      $1:Item2
-    });
-  }
-  $;
-  $0;
-  $1;
+function initial(){
+  return _c_4.initial;
 }
-function New_40(target, messageId){
+function isEligible(currentReality, participantId, command){
+  const commandId=command.CommandId==null?"":Trim(command.CommandId);
+  const participant=participantId==null?"":Trim(participantId);
+  const directUrl="/chat/api/send";
+  const groupUrl="/chat/api/groups/send";
+  const exactOwner=participant!=""&&!(command.Target==null)&&StartsWith(command.Target, participant+"->");
+  const embeddedIdentityMatches=command.Url==directUrl?Equals(command.PayloadFromId, Some(participant)):command.Url==groupUrl&&Equals(command.PayloadCommandId, Some(commandId));
+  return commandId!=""&&normalize(command.Kind)=="chat-send"&&normalize(command.Method)=="post"&&(command.Url==directUrl||command.Url==groupUrl)&&exactOwner&&embeddedIdentityMatches&&!IsNullOrWhiteSpace(currentReality);
+}
+function signal(hasPending, isOnline, state){
+  return!hasPending?[initial(), Idle]:state.InFlight||state.TimerArmed?[state, Ignore]:isOnline?[New_50(state.Attempt, state.TimerArmed, true), RunNow]:[New_50(state.Attempt, false, false), WaitForSignal];
+}
+function requiresAuthentication(statusCode){
+  return Equals(statusCode, Some(401));
+}
+function failed(hasPending, isOnline, jitterPermille, state){
+  if(!hasPending)return[initial(), Idle];
+  else {
+    const a=30;
+    const a_1=0;
+    const b=state.Attempt;
+    let _1=Compare(a_1, b)===1?a_1:b;
+    const b_1=_1+1;
+    let _2=Compare(a, b_1)===-1?a:b_1;
+    const failedState=New_50(_2, false, false);
+    return isOnline?[New_50(failedState.Attempt, true, failedState.InFlight), ArmAfter(retryDelayMs(state.Attempt, jitterPermille))]:[failedState, WaitForSignal];
+  }
+}
+function normalize(value){
+  return value==null?"":Trim(value).toLowerCase();
+}
+function retryDelayMs(attempt, jitterPermille){
+  let baseline;
+  const a=0;
+  const e=Compare(a, attempt)===1?a:attempt;
+  const a_1=5;
+  const exponent=Compare(a_1, e)===-1?a_1:e;
+  baseline=1000;
+  for(let f=1, _1=exponent;f<=_1;f++){
+    const a_2=30000;
+    const b=baseline*2;
+    baseline=Compare(a_2, b)===-1?a_2:b;
+  }
+  const a_3=0;
+  const e_1=Compare(a_3, jitterPermille)===1?a_3:jitterPermille;
+  const a_4=1000;
+  const jitter=Compare(a_4, e_1)===-1?a_4:e_1;
+  const span=baseline/5>>0;
+  const e_2=baseline-span+(span*2*jitter/1000>>0);
+  const a_5=1;
+  const e_3=Compare(a_5, e_2)===1?a_5:e_2;
+  const a_6=30000;
+  return Compare(a_6, e_3)===-1?a_6:e_3;
+}
+function New_42(target, messageId){
   return{target:target, messageId:messageId};
 }
-function New_41(cursors, unread){
+function New_43(cursors, unread){
   return{cursors:cursors, unread:unread};
 }
-function New_42(messageId, channelMessageId, streamSequence, fromId, toId, scope, body, createdAtUtc){
+function New_44(messageId, channelMessageId, streamSequence, fromId, toId, scope, body, createdAtUtc){
   return{
     messageId:messageId, 
     channelMessageId:channelMessageId, 
@@ -10164,16 +10936,16 @@ function New_42(messageId, channelMessageId, streamSequence, fromId, toId, scope
     createdAtUtc:createdAtUtc
   };
 }
-function New_43(cursors){
+function New_45(cursors){
   return{cursors:cursors};
 }
-function New_44(target, sequence){
+function New_46(target, sequence){
   return{target:target, sequence:sequence};
 }
-function New_45(groupId, channelMessageId){
+function New_47(groupId, channelMessageId){
   return{groupId:groupId, channelMessageId:channelMessageId};
 }
-function New_46(messages, nextAfterMessageId, oldestSequence, hasOlderMessages){
+function New_48(messages, nextAfterMessageId, oldestSequence, hasOlderMessages){
   return{
     messages:messages, 
     nextAfterMessageId:nextAfterMessageId, 
@@ -10181,7 +10953,7 @@ function New_46(messages, nextAfterMessageId, oldestSequence, hasOlderMessages){
     hasOlderMessages:hasOlderMessages
   };
 }
-function New_47(streamId, newestSequence, cachedCount, source, touchedAt){
+function New_49(streamId, newestSequence, cachedCount, source, touchedAt){
   return{
     streamId:streamId, 
     newestSequence:newestSequence, 
@@ -10190,7 +10962,14 @@ function New_47(streamId, newestSequence, cachedCount, source, touchedAt){
     touchedAt:touchedAt
   };
 }
-function New_48(commandId, groupId, body, tags){
+function New_50(Attempt, TimerArmed, InFlight){
+  return{
+    Attempt:Attempt, 
+    TimerArmed:TimerArmed, 
+    InFlight:InFlight
+  };
+}
+function New_51(commandId, groupId, body, tags){
   return{
     commandId:commandId, 
     groupId:groupId, 
@@ -10198,7 +10977,7 @@ function New_48(commandId, groupId, body, tags){
     tags:tags
   };
 }
-function New_49(type, requestId, fromId, toId, body, tags, browserId, tabId){
+function New_52(type, requestId, fromId, toId, body, tags, browserId, tabId){
   return{
     type:type, 
     requestId:requestId, 
@@ -10210,15 +10989,16 @@ function New_49(type, requestId, fromId, toId, body, tags, browserId, tabId){
     tabId:tabId
   };
 }
-function New_50(fromId, toId, body, tags){
+function New_53(commandId, fromId, toId, body, tags){
   return{
+    commandId:commandId, 
     fromId:fromId, 
     toId:toId, 
     body:body, 
     tags:tags
   };
 }
-function New_51(messageId, speaker, createdAtUtc, body){
+function New_54(messageId, speaker, createdAtUtc, body){
   return{
     messageId:messageId, 
     speaker:speaker, 
@@ -10226,7 +11006,7 @@ function New_51(messageId, speaker, createdAtUtc, body){
     body:body
   };
 }
-function New_52(commandId, groupId, displayName, initialParticipantIds, historyPolicy, tags){
+function New_55(commandId, groupId, displayName, initialParticipantIds, historyPolicy, tags){
   return{
     commandId:commandId, 
     groupId:groupId, 
@@ -10234,6 +11014,18 @@ function New_52(commandId, groupId, displayName, initialParticipantIds, historyP
     initialParticipantIds:initialParticipantIds, 
     historyPolicy:historyPolicy, 
     tags:tags
+  };
+}
+function New_56(CommandId, ServerRealityId, Kind, Target, Url, Method, PayloadFromId, PayloadCommandId){
+  return{
+    CommandId:CommandId, 
+    ServerRealityId:ServerRealityId, 
+    Kind:Kind, 
+    Target:Target, 
+    Url:Url, 
+    Method:Method, 
+    PayloadFromId:PayloadFromId, 
+    PayloadCommandId:PayloadCommandId
   };
 }
 let _c_2=Lazy((_i) => class $StartupCode_ArguFormRenderer {
@@ -10295,200 +11087,13 @@ class T extends Object_1 {
     this.e=0;
   }
 }
-function New_53(rawArgu, duTypeName, unionCaseName, keyJson){
+function New_57(rawArgu, duTypeName, unionCaseName, keyJson){
   return{
     rawArgu:rawArgu, 
     duTypeName:duTypeName, 
     unionCaseName:unionCaseName, 
     keyJson:keyJson
   };
-}
-class ConcreteVar extends Var {
-  isConst;
-  current;
-  snap;
-  view;
-  id;
-  get View(){
-    return this.view;
-  }
-  Set(v){
-    if(this.isConst)(((_1) => _1("WebSharper.UI: invalid attempt to change value of a Var after calling SetFinal"))((s) => {
-      console.log(s);
-    }));
-    else {
-      Obsolete(this.snap);
-      this.current=v;
-      this.snap={s:Ready(v, [])};
-    }
-  }
-  Get(){
-    return this.current;
-  }
-  UpdateMaybe(f){
-    const m=f(this.Get());
-    if(m!=null&&m.$==1)this.Set(m.$0);
-  }
-  constructor(isConst, initSnap, initValue){
-    super();
-    this.isConst=isConst;
-    this.current=initValue;
-    this.snap=initSnap;
-    this.view=() => this.snap;
-    this.id=Int();
-  }
-}
-function Map_1(fn, sn){
-  const m=sn.s;
-  if(m!=null&&m.$==0)return{s:Forever(fn(m.$0))};
-  else {
-    const res={s:Waiting([], [])};
-    When(sn, (a) => {
-      MarkDone(res, sn, fn(a));
-    }, res);
-    return res;
-  }
-}
-function WhenObsoleteRun(snap, obs){
-  const m=snap.s;
-  if(m==null)obs();
-  else m!=null&&m.$==2?(m.$0,m.$1.push(obs)):m!=null&&m.$==3?(m.$0,m.$1.push(obs)):m.$0;
-}
-function When(snap, avail, obs){
-  const m=snap.s;
-  if(m==null)Obsolete(obs);
-  else if(m!=null&&m.$==2){
-    const v=m.$0;
-    EnqueueSafe(m.$1, obs);
-    avail(v);
-  }
-  else if(m!=null&&m.$==3){
-    const q2=m.$1;
-    m.$0.push(avail);
-    EnqueueSafe(q2, obs);
-  }
-  else avail(m.$0);
-}
-function MarkDone(res, sn, v){
-  const _1=sn.s;
-  if(_1!=null&&_1.$==0)MarkForever(res, v);
-  else MarkReady(res, v);
-}
-function EnqueueSafe(q, x){
-  q.push(x);
-  if(q.length%20===0){
-    const qcopy=q.slice(0);
-    Clear(q);
-    for(let i=0, _1=length(qcopy)-1;i<=_1;i++){
-      const o=get(qcopy, i);
-      if(typeof o=="object")(((sn) => {
-        if(sn.s)q.push(sn);
-      })(o));
-      else(((f) => {
-        q.push(f);
-      })(o));
-    }
-  }
-  else void 0;
-}
-function MarkForever(sn, v){
-  const m=sn.s;
-  if(m!=null&&m.$==3){
-    const q=m.$0;
-    sn.s=Forever(v);
-    for(let i=0, _1=length(q)-1;i<=_1;i++)(get(q, i))(v);
-  }
-  else void 0;
-}
-function MarkReady(sn, v){
-  const m=sn.s;
-  if(m!=null&&m.$==3){
-    const q2=m.$1;
-    const q1=m.$0;
-    sn.s=Ready(v, q2);
-    for(let i=0, _1=length(q1)-1;i<=_1;i++)(get(q1, i))(v);
-  }
-  else void 0;
-}
-function Map2Unit_1(sn1, sn2){
-  const _1=sn1.s;
-  const _2=sn2.s;
-  if(_1!=null&&_1.$==0)return _2!=null&&_2.$==0?{s:Forever(null)}:sn2;
-  else if(_2!=null&&_2.$==0)return sn1;
-  else {
-    const res={s:Waiting([], [])};
-    const cont=() => {
-      const m=res.s;
-      if(!(m!=null&&m.$==0||m!=null&&m.$==2)){
-        const _3=ValueAndForever(sn1);
-        const _4=ValueAndForever(sn2);
-        if(_3!=null&&_3.$==1)if(_4!=null&&_4.$==1)if(_3.$0[1]&&_4.$0[1])MarkForever(res, null);
-        else MarkReady(res, null);
-      }
-    };
-    When(sn1, cont, res);
-    When(sn2, cont, res);
-    return res;
-  }
-}
-function WhenRun(snap, avail, obs){
-  const m=snap.s;
-  if(m==null)obs();
-  else if(m!=null&&m.$==2){
-    const v=m.$0;
-    m.$1.push(obs);
-    avail(v);
-  }
-  else if(m!=null&&m.$==3){
-    const q2=m.$1;
-    m.$0.push(avail);
-    q2.push(obs);
-  }
-  else avail(m.$0);
-}
-function Join_2(snap){
-  const res={s:Waiting([], [])};
-  When(snap, (x) => {
-    const y=x();
-    When(y, (v) => {
-      let _1;
-      const _2=y.s;
-      if(_2!=null&&_2.$==0){
-        const _3=snap.s;
-        _1=_3!=null&&_3.$==0;
-      }
-      else _1=false;
-      if(_1)MarkForever(res, v);
-      else MarkReady(res, v);
-    }, res);
-  }, res);
-  return res;
-}
-function ValueAndForever(snap){
-  const m=snap.s;
-  return m!=null&&m.$==0?Some([m.$0, true]):m!=null&&m.$==2?Some([m.$0, false]):null;
-}
-function Copy(sn){
-  const m=sn.s;
-  if(m==null)return sn;
-  else if(m!=null&&m.$==2){
-    const res={s:Ready(m.$0, [])};
-    WhenObsolete(sn, res);
-    return res;
-  }
-  else if(m!=null&&m.$==3){
-    const res_1={s:Waiting([], [])};
-    When(sn, (v) => {
-      MarkDone(res_1, sn, v);
-    }, res_1);
-    return res_1;
-  }
-  else return sn;
-}
-function WhenObsolete(snap, obs){
-  const m=snap.s;
-  if(m==null)Obsolete(obs);
-  else m!=null&&m.$==2?(m.$0,EnqueueSafe(m.$1, obs)):m!=null&&m.$==3?(m.$0,EnqueueSafe(m.$1, obs)):m.$0;
 }
 function OnAfterRender(callback){
   return Attr.A4(callback);
@@ -10501,8 +11106,272 @@ function Handler(name, callback){
 function Dynamic(name, view){
   return Dynamic_1(view, (el) =>(v) => el.setAttribute(name, v));
 }
-function New_54(outputDirectory){
+function New_58(outputDirectory){
   return{outputDirectory:outputDirectory};
+}
+function Dynamic_1(view, set_1){
+  return Attr.A1(new DynamicAttrNode(view, set_1));
+}
+function Updates(dyn){
+  return MapTreeReduce((x) => x.NChanged, Const(), Map2Unit, dyn.DynNodes);
+}
+function AppendTree(a, b){
+  if(a===null)return b;
+  else if(b===null)return a;
+  else {
+    const x=Attr.A2(a, b);
+    SetFlags(x, Flags(a)|Flags(b));
+    return x;
+  }
+}
+function EmptyAttr(){
+  return _c_10.EmptyAttr;
+}
+function Insert(elem, tree){
+  const nodes=[];
+  const oar=[];
+  function loop(node){
+    while(true)
+      {
+        if(!(node===null)){
+          if(node!=null&&node.$==1)return nodes.push(node.$0);
+          else if(node!=null&&node.$==2){
+            const b=node.$1;
+            const a=node.$0;
+            loop(a);
+            node=b;
+          }
+          else return node!=null&&node.$==3?node.$0(elem):node!=null&&node.$==4?oar.push(node.$0):null;
+        }
+        else return null;
+      }
+  }
+  loop(tree);
+  const arr=nodes.slice(0);
+  let _1=New_74(elem, Flags(tree), arr, oar.length===0?null:Some((el) => {
+    iter_1((f) => {
+      f(el);
+    }, oar);
+  }));
+  return _1;
+}
+function HasExitAnim(attr_1){
+  const flag=2;
+  return(attr_1.DynFlags&flag)===flag;
+}
+function GetExitAnim(dyn){
+  return GetAnim(dyn, (_1, _2) => _1.NGetExitAnim(_2));
+}
+function HasEnterAnim(attr_1){
+  const flag=1;
+  return(attr_1.DynFlags&flag)===flag;
+}
+function GetEnterAnim(dyn){
+  return GetAnim(dyn, (_1, _2) => _1.NGetEnterAnim(_2));
+}
+function HasChangeAnim(attr_1){
+  const flag=4;
+  return(attr_1.DynFlags&flag)===flag;
+}
+function GetChangeAnim(dyn){
+  return GetAnim(dyn, (_1, _2) => _1.NGetChangeAnim(_2));
+}
+function SetFlags(a, f){
+  a.flags=f;
+}
+function Flags(a){
+  return a!==null&&a.hasOwnProperty("flags")?a.flags:0;
+}
+function GetAnim(dyn, f){
+  return Concat(map((n) => f(n, dyn.DynElem), dyn.DynNodes));
+}
+function Sync(elem, dyn){
+  iter((d) => {
+    d.NSync(elem);
+  }, dyn.DynNodes);
+}
+function ParseHTMLIntoFakeRoot(elem){
+  const root=globalThis.document.createElement("div");
+  if(!rhtml().test(elem)){
+    root.appendChild(globalThis.document.createTextNode(elem));
+    return root;
+  }
+  else {
+    const m=rtagName().exec(elem);
+    const tag=Equals(m, null)?"":get(m, 1).toLowerCase();
+    const w=(wrapMap())[tag];
+    const p=w?w:defaultWrap();
+    root.innerHTML=p[1]+elem.replace(rxhtmlTag(), "<$1></$2>")+p[2];
+    function unwrap(elt, a){
+      while(true)
+        {
+          if(a===0)return elt;
+          else {
+            const i=a;
+            elt=elt.lastChild;
+            a=i-1;
+          }
+        }
+    }
+    return(((a) => {
+      const _1=a;
+      return(_2) => unwrap(_1, _2);
+    })(root))(p[0]);
+  }
+}
+function rhtml(){
+  return _c_11.rhtml;
+}
+function wrapMap(){
+  return _c_11.wrapMap;
+}
+function defaultWrap(){
+  return _c_11.defaultWrap;
+}
+function rxhtmlTag(){
+  return _c_11.rxhtmlTag;
+}
+function rtagName(){
+  return _c_11.rtagName;
+}
+function IterSelector(el, selector, f){
+  const l=el.querySelectorAll(selector);
+  for(let i=0, _1=l.length-1;i<=_1;i++)f(l[i]);
+}
+function InsertAt(parent, pos, node){
+  let _1;
+  if(node.parentNode===parent){
+    const m=node.nextSibling;
+    let _2=Equals(m, null)?null:m;
+    _1=pos===_2;
+  }
+  else _1=false;
+  if(!_1)parent.insertBefore(node, pos);
+}
+function RemoveNode(parent, el){
+  if(el.parentNode===parent)parent.removeChild(el);
+}
+class Dictionary extends Object_1 {
+  equals;
+  hash;
+  count;
+  data;
+  ContainsKey(k){
+    const d=this.data[this.hash(k)];
+    return d==null?false:exists((a) => this.equals.apply(null, [(KeyValue(a))[0], k]), d);
+  }
+  Item(k){
+    return this.get(k);
+  }
+  set_Item(k, v){
+    this.set(k, v);
+  }
+  get(k){
+    const d=this.data[this.hash(k)];
+    return d==null?notPresent():pick((a) => {
+      const a_1=KeyValue(a);
+      return this.equals.apply(null, [a_1[0], k])?Some(a_1[1]):null;
+    }, d);
+  }
+  set(k, v){
+    const h=this.hash(k);
+    const d=this.data[h];
+    if(d==null){
+      this.count=this.count+1;
+      this.data[h]=new Array({K:k, V:v});
+    }
+    else {
+      const m=tryFindIndex((a) => this.equals.apply(null, [(KeyValue(a))[0], k]), d);
+      if(m==null){
+        this.count=this.count+1;
+        d.push({K:k, V:v});
+      }
+      else d[m.$0]={K:k, V:v};
+    }
+  }
+  TryGetValue(k, res){
+    const d=this.data[this.hash(k)];
+    if(d==null)return false;
+    else {
+      const v=tryPick((a) => {
+        const a_1=KeyValue(a);
+        return this.equals.apply(null, [a_1[0], k])?Some(a_1[1]):null;
+      }, d);
+      return v!=null&&v.$==1&&(res.set(v.$0),true);
+    }
+  }
+  RemoveKey(k){
+    return this.remove(k);
+  }
+  get Keys(){
+    return new KeyCollection(this);
+  }
+  DAdd(k, v){
+    this.add(k, v);
+  }
+  Clear(){
+    this.data=[];
+    this.count=0;
+  }
+  remove(k){
+    const h=this.hash(k);
+    const d=this.data[h];
+    if(d==null)return false;
+    else {
+      const r=filter((a) =>!this.equals.apply(null, [(KeyValue(a))[0], k]), d);
+      return length(r)<d.length&&(this.count=this.count-1,this.data[h]=r,true);
+    }
+  }
+  GetEnumerator(){
+    return Get0(concat(GetFieldValues(this.data)));
+  }
+  add(k, v){
+    const h=this.hash(k);
+    const d=this.data[h];
+    if(d==null){
+      this.count=this.count+1;
+      this.data[h]=new Array({K:k, V:v});
+    }
+    else {
+      exists((a) => this.equals.apply(null, [(KeyValue(a))[0], k]), d)?alreadyAdded():void 0;
+      this.count=this.count+1;
+      d.push({K:k, V:v});
+    }
+  }
+  constructor(i, _1, _2, _3){
+    if(i=="New_5"){
+      i="New_6";
+      _1=[];
+      _2=Equals;
+      _3=Hash;
+    }
+    if(i=="New_6"){
+      const init_2=_1;
+      const equals=_2;
+      const hash=_3;
+      super();
+      this.equals=equals;
+      this.hash=hash;
+      this.count=0;
+      this.data=[];
+      const e=Get(init_2);
+      try {
+        while(e.MoveNext())
+          {
+            const x=e.Current;
+            this.set(x.K, x.V);
+          }
+      }
+      finally {
+        const _4=e;
+        if(typeof _4=="object"&&isIDisposable(_4))e.Dispose();
+      }
+    }
+  }
+}
+function mapInPlace(f, arr){
+  for(let i=0, _1=arr.length-1;i<=_1;i++)arr[i]=f(arr[i]);
+  return arr;
 }
 function ofSeqNonCopying(xs){
   if(xs instanceof Array)return xs;
@@ -10558,127 +11427,32 @@ function MapTreeReduce(mapping, defaultValue, reduction, array){
   }
   return(loop(0))(l);
 }
-function mapInPlace(f, arr){
-  for(let i=0, _1=arr.length-1;i<=_1;i++)arr[i]=f(arr[i]);
-  return arr;
+function Int(){
+  set_counter(counter()+1);
+  return counter();
 }
-class Dictionary extends Object_1 {
-  equals;
-  hash;
-  count;
-  data;
-  set_Item(k, v){
-    this.set(k, v);
-  }
-  ContainsKey(k){
-    const d=this.data[this.hash(k)];
-    return d==null?false:exists((a) => this.equals.apply(null, [(KeyValue(a))[0], k]), d);
-  }
-  TryGetValue(k, res){
-    const d=this.data[this.hash(k)];
-    if(d==null)return false;
-    else {
-      const v=tryPick((a) => {
-        const a_1=KeyValue(a);
-        return this.equals.apply(null, [a_1[0], k])?Some(a_1[1]):null;
-      }, d);
-      return v!=null&&v.$==1&&(res.set(v.$0),true);
-    }
-  }
-  RemoveKey(k){
-    return this.remove(k);
-  }
-  get Keys(){
-    return new KeyCollection(this);
-  }
-  set(k, v){
-    const h=this.hash(k);
-    const d=this.data[h];
-    if(d==null){
-      this.count=this.count+1;
-      this.data[h]=new Array({K:k, V:v});
-    }
-    else {
-      const m=tryFindIndex((a) => this.equals.apply(null, [(KeyValue(a))[0], k]), d);
-      if(m==null){
-        this.count=this.count+1;
-        d.push({K:k, V:v});
-      }
-      else d[m.$0]={K:k, V:v};
-    }
-  }
-  Item(k){
-    return this.get(k);
-  }
-  DAdd(k, v){
-    this.add(k, v);
-  }
-  Clear(){
-    this.data=[];
-    this.count=0;
-  }
-  remove(k){
-    const h=this.hash(k);
-    const d=this.data[h];
-    if(d==null)return false;
-    else {
-      const r=filter((a) =>!this.equals.apply(null, [(KeyValue(a))[0], k]), d);
-      return length(r)<d.length&&(this.count=this.count-1,this.data[h]=r,true);
-    }
-  }
-  GetEnumerator(){
-    return Get0(concat(GetFieldValues(this.data)));
-  }
-  get(k){
-    const d=this.data[this.hash(k)];
-    return d==null?notPresent():pick((a) => {
-      const a_1=KeyValue(a);
-      return this.equals.apply(null, [a_1[0], k])?Some(a_1[1]):null;
-    }, d);
-  }
-  add(k, v){
-    const h=this.hash(k);
-    const d=this.data[h];
-    if(d==null){
-      this.count=this.count+1;
-      this.data[h]=new Array({K:k, V:v});
-    }
-    else {
-      exists((a) => this.equals.apply(null, [(KeyValue(a))[0], k]), d)?alreadyAdded():void 0;
-      this.count=this.count+1;
-      d.push({K:k, V:v});
-    }
-  }
-  constructor(i, _1, _2, _3){
-    if(i=="New_5"){
-      i="New_6";
-      _1=[];
-      _2=Equals;
-      _3=Hash;
-    }
-    if(i=="New_6"){
-      const init_2=_1;
-      const equals=_2;
-      const hash=_3;
-      super();
-      this.equals=equals;
-      this.hash=hash;
-      this.count=0;
-      this.data=[];
-      const e=Get(init_2);
-      try {
-        while(e.MoveNext())
-          {
-            const x=e.Current;
-            this.set(x.K, x.V);
-          }
-      }
-      finally {
-        const _4=e;
-        if(typeof _4=="object"&&isIDisposable(_4))e.Dispose();
-      }
-    }
-  }
+function set_counter(_1){
+  _c_7.counter=_1;
+}
+function counter(){
+  return _c_7.counter;
+}
+function Ready(Item1, Item2){
+  return{
+    $:2, 
+    $0:Item1, 
+    $1:Item2
+  };
+}
+function Forever(Item){
+  return{$:0, $0:Item};
+}
+function Waiting(Item1, Item2){
+  return{
+    $:3, 
+    $0:Item1, 
+    $1:Item2
+  };
 }
 function LinkElement(el, children){
   InsertDoc(el, children, null);
@@ -10721,23 +11495,48 @@ function InsertDoc(parent, doc_2, pos){
     }
 }
 function CreateRunState(parent, doc_2){
-  return New_68(get_Empty_1(), CreateElemNode(parent, EmptyAttr(), doc_2));
+  return New_72(get_Empty_1(), CreateElemNode(parent, EmptyAttr(), doc_2));
 }
 function PerformAnimatedUpdate(childrenOnly, st, doc_2){
-  return get_UseAnimations()?Delay(() => {
-    const cur=FindAll(doc_2);
-    const change=ComputeChangeAnim(st, cur);
-    const enter=ComputeEnterAnim(st, cur);
-    return Bind_1(Play(Append(change, ComputeExitAnim(st, cur))), () => Bind_1(SyncElemNodesNextFrame(childrenOnly, st), () => Bind_1(Play(enter), () => {
-      st.PreviousNodes=cur;
-      return Return(null);
-    })));
-  }):SyncElemNodesNextFrame(childrenOnly, st);
+  if(get_UseAnimations()){
+    const f=() => {
+      const cur=FindAll(doc_2);
+      const change=ComputeChangeAnim(st, cur);
+      const enter=ComputeEnterAnim(st, cur);
+      const x=Play(Append(change, ComputeExitAnim(st, cur)));
+      const f_1=() => {
+        const x_1=SyncElemNodesNextFrame(childrenOnly, st);
+        const f_2=() => {
+          const x_2=Play(enter);
+          const f_3=() => {
+            st.PreviousNodes=cur;
+            return Return(null);
+          };
+          return Bind_1(x_2, (_1, _2) =>(f_3(_1))(_2));
+        };
+        return Bind_1(x_1, (_1, _2) =>(f_2(_1))(_2));
+      };
+      return Bind_1(x, (_1, _2) =>(f_1(_1))(_2));
+    };
+    return Delay((_1, _2) =>(f(_1))(_2));
+  }
+  else return SyncElemNodesNextFrame(childrenOnly, st);
 }
 function PerformSyncUpdate(childrenOnly, st, doc_2){
   const cur=FindAll(doc_2);
   SyncElemNode(childrenOnly, st.Top);
   st.PreviousNodes=cur;
+}
+function CreateTextNode(){
+  return{
+    Text:globalThis.document.createTextNode(""), 
+    Dirty:false, 
+    Value:""
+  };
+}
+function UpdateTextNode(n, t){
+  n.Value=t;
+  n.Dirty=true;
 }
 function InsertNode(parent, node, pos){
   InsertAt(parent, pos, node);
@@ -10776,19 +11575,8 @@ function ComputeChangeAnim(st, cur){
 }
 function SyncElemNode(childrenOnly, el){
   !childrenOnly?SyncElement(el):void 0;
-  Sync(el.Children);
+  Sync_1(el.Children);
   AfterRender(el);
-}
-function CreateTextNode(){
-  return{
-    Text:globalThis.document.createTextNode(""), 
-    Dirty:false, 
-    Value:""
-  };
-}
-function UpdateTextNode(n, t){
-  n.Value=t;
-  n.Dirty=true;
 }
 function SyncElement(el){
   function hasDirtyChildren(el_1){
@@ -10815,10 +11603,10 @@ function SyncElement(el){
     }
     return dirty(el_1.Children);
   }
-  Sync_1(el.El, el.Attr);
+  Sync(el.El, el.Attr);
   if(hasDirtyChildren(el))DoSyncElement(el);
 }
-function Sync(doc_2){
+function Sync_1(doc_2){
   while(true)
     {
       if(doc_2!=null&&doc_2.$==1)return SyncElemNode(false, doc_2.$0);
@@ -10838,14 +11626,14 @@ function Sync(doc_2){
           SyncElemNode(false, h);
         }, t.Holes);
         iter((t_1) => {
-          Sync_1(t_1[0], t_1[1]);
+          Sync(t_1[0], t_1[1]);
         }, t.Attrs);
         return AfterRender(t);
       }
       else {
         const b=doc_2.$1;
         const a=doc_2.$0;
-        Sync(a);
+        Sync_1(a);
         doc_2=b;
       }
     }
@@ -10858,7 +11646,8 @@ function AfterRender(el){
   }
 }
 function DoSyncElement(el){
-  const parent=el.El;
+  const m=GetOptional(el.Delimiters);
+  const parent=m==null?el.El:m.$0[1].parentNode;
   function ins(doc_2, pos){
     while(true)
       {
@@ -10887,16 +11676,15 @@ function DoSyncElement(el){
         }
       }
   }
-  const p=el.El;
   Iter((e) => {
-    RemoveNode(p, e);
-  }, Except_2(DocChildren(el), Children(el.El, GetOptional(el.Delimiters))));
+    RemoveNode(parent, e);
+  }, Except_2(DocChildren(el), Children(parent, GetOptional(el.Delimiters))));
   let _1=el.Children;
-  const m=GetOptional(el.Delimiters);
-  let _2=m!=null&&m.$==1?m.$0[1]:null;
+  const m_1=GetOptional(el.Delimiters);
+  let _2=m_1!=null&&m_1.$==1?m_1.$0[1]:null;
   ins(_1, _2);
 }
-function New_55(PageId, TabId, ValueId, CreatedAtUtc, Direction, Tags, Payload){
+function New_59(PageId, TabId, ValueId, CreatedAtUtc, Direction, Tags, Payload){
   return{
     PageId:PageId, 
     TabId:TabId, 
@@ -10907,7 +11695,7 @@ function New_55(PageId, TabId, ValueId, CreatedAtUtc, Direction, Tags, Payload){
     Payload:Payload
   };
 }
-function New_56(Kind, RenderSummary, Actions_1, Mount){
+function New_60(Kind, RenderSummary, Actions_1, Mount){
   return{
     Kind:Kind, 
     RenderSummary:RenderSummary, 
@@ -10915,7 +11703,7 @@ function New_56(Kind, RenderSummary, Actions_1, Mount){
     Mount:Mount
   };
 }
-function New_57(shape, label_1, badge, className){
+function New_61(shape, label_1, badge, className){
   return{
     shape:shape, 
     label:label_1, 
@@ -10923,7 +11711,7 @@ function New_57(shape, label_1, badge, className){
     className:className
   };
 }
-function New_58(submitPath, sessionPath, logoutPath, returnUrl, protectedRoute, sessionCookieName, title, lead, providerLabel, aclLabel){
+function New_62(submitPath, sessionPath, logoutPath, returnUrl, protectedRoute, sessionCookieName, title, lead, providerLabel, aclLabel){
   return{
     submitPath:submitPath, 
     sessionPath:sessionPath, 
@@ -10937,7 +11725,7 @@ function New_58(submitPath, sessionPath, logoutPath, returnUrl, protectedRoute, 
     aclLabel:aclLabel
   };
 }
-function New_59(userName, password, returnUrl, keepSession){
+function New_63(userName, password, returnUrl, keepSession){
   return{
     userName:userName, 
     password:password, 
@@ -10983,10 +11771,10 @@ function arrContains(item, arr){
     else i=i+1;
   return!c;
 }
-function New_60(participantId){
+function New_64(participantId){
   return{participantId:participantId};
 }
-function New_61(pageId, title, setName, shape, tabId, tabMode, path, description){
+function New_65(pageId, title, setName, shape, tabId, tabMode, path, description){
   return{
     pageId:pageId, 
     title:title, 
@@ -11175,7 +11963,7 @@ function Branch(node, left, right){
   const b=right==null?0:right.Height;
   let _1=Compare(a, b)===1?a:b;
   let _2=1+_1;
-  return New_69(node, left, right, _2, 1+(left==null?0:left.Count)+(right==null?0:right.Count));
+  return New_73(node, left, right, _2, 1+(left==null?0:left.Count)+(right==null?0:right.Count));
 }
 function Enumerate(flip, t){
   function gen(t_1, spine){
@@ -11207,7 +11995,7 @@ function Enumerate(flip, t){
 function InMemory(init_2){
   return new ArrayStorage(init_2);
 }
-function New_62(authenticatedHuman, viewAsActive, authorityRealm, actorParticipantId, participantId, canRead, canTopUp){
+function New_66(authenticatedHuman, viewAsActive, authorityRealm, actorParticipantId, participantId, canRead, canTopUp){
   return{
     authenticatedHuman:authenticatedHuman, 
     viewAsActive:viewAsActive, 
@@ -11218,21 +12006,21 @@ function New_62(authenticatedHuman, viewAsActive, authorityRealm, actorParticipa
     canTopUp:canTopUp
   };
 }
-function New_63(authorityRealm, actorParticipantId, payload){
+function New_67(authorityRealm, actorParticipantId, payload){
   return{
     authorityRealm:authorityRealm, 
     actorParticipantId:actorParticipantId, 
     payload:payload
   };
 }
-function New_64(key, serialized, intent){
+function New_68(key, serialized, intent){
   return{
     key:key, 
     serialized:serialized, 
     intent:intent
   };
 }
-function New_65(contractVersion, requestId, participantId, amountUnits, reason, expectedWalletRevision){
+function New_69(contractVersion, requestId, participantId, amountUnits, reason, expectedWalletRevision){
   return{
     contractVersion:contractVersion, 
     requestId:requestId, 
@@ -11242,7 +12030,7 @@ function New_65(contractVersion, requestId, participantId, amountUnits, reason, 
     expectedWalletRevision:expectedWalletRevision
   };
 }
-function New_66(stored, node, status, query, retry){
+function New_70(stored, node, status, query, retry){
   return{
     stored:stored, 
     node:node, 
@@ -11295,7 +12083,7 @@ function Read(Item){
 function Receipt(Item){
   return{$:1, $0:Item};
 }
-function New_67(generation, participantId){
+function New_71(generation, participantId){
   return{generation:generation, participantId:participantId};
 }
 function ToString(this_1, format){
@@ -11331,152 +12119,26 @@ let _c_3=Lazy((_i) => class $StartupCode_WalletClientState {
     this.topUpAction="ptcs.wallet.top-up";
   }
 });
-function Dynamic_1(view, set_1){
-  return Attr.A1(new DynamicAttrNode(view, set_1));
-}
-function Updates(dyn){
-  return MapTreeReduce((x) => x.NChanged, Const(), Map2Unit, dyn.DynNodes);
-}
-function AppendTree(a, b){
-  if(a===null)return b;
-  else if(b===null)return a;
-  else {
-    const x=Attr.A2(a, b);
-    SetFlags(x, Flags(a)|Flags(b));
-    return x;
+let _c_4=Lazy((_i) => class $StartupCode_ChatRetryPolicy {
+  static {
+    _c_4=_i(this);
   }
-}
-function EmptyAttr(){
-  return _c_9.EmptyAttr;
-}
-function Insert(elem, tree){
-  const nodes=[];
-  const oar=[];
-  function loop(node){
-    while(true)
-      {
-        if(!(node===null)){
-          if(node!=null&&node.$==1)return nodes.push(node.$0);
-          else if(node!=null&&node.$==2){
-            const b=node.$1;
-            const a=node.$0;
-            loop(a);
-            node=b;
-          }
-          else return node!=null&&node.$==3?node.$0(elem):node!=null&&node.$==4?oar.push(node.$0):null;
-        }
-        else return null;
-      }
+  static initial;
+  static {
+    this.initial=New_50(0, false, false);
   }
-  loop(tree);
-  const arr=nodes.slice(0);
-  let _1=New_70(elem, Flags(tree), arr, oar.length===0?null:Some((el) => {
-    iter_1((f) => {
-      f(el);
-    }, oar);
-  }));
-  return _1;
-}
-function HasExitAnim(attr_1){
-  const flag=2;
-  return(attr_1.DynFlags&flag)===flag;
-}
-function GetExitAnim(dyn){
-  return GetAnim(dyn, (_1, _2) => _1.NGetExitAnim(_2));
-}
-function HasEnterAnim(attr_1){
-  const flag=1;
-  return(attr_1.DynFlags&flag)===flag;
-}
-function GetEnterAnim(dyn){
-  return GetAnim(dyn, (_1, _2) => _1.NGetEnterAnim(_2));
-}
-function HasChangeAnim(attr_1){
-  const flag=4;
-  return(attr_1.DynFlags&flag)===flag;
-}
-function GetChangeAnim(dyn){
-  return GetAnim(dyn, (_1, _2) => _1.NGetChangeAnim(_2));
-}
-function SetFlags(a, f){
-  a.flags=f;
-}
-function Flags(a){
-  return a!==null&&a.hasOwnProperty("flags")?a.flags:0;
-}
-function GetAnim(dyn, f){
-  return Concat(map((n) => f(n, dyn.DynElem), dyn.DynNodes));
-}
-function Sync_1(elem, dyn){
-  iter((d) => {
-    d.NSync(elem);
-  }, dyn.DynNodes);
-}
-function ParseHTMLIntoFakeRoot(elem){
-  const root=globalThis.document.createElement("div");
-  if(!rhtml().test(elem)){
-    root.appendChild(globalThis.document.createTextNode(elem));
-    return root;
-  }
-  else {
-    const m=rtagName().exec(elem);
-    const tag=Equals(m, null)?"":get(m, 1).toLowerCase();
-    const w=(wrapMap())[tag];
-    const p=w?w:defaultWrap();
-    root.innerHTML=p[1]+elem.replace(rxhtmlTag(), "<$1></$2>")+p[2];
-    function unwrap(elt, a){
-      while(true)
-        {
-          if(a===0)return elt;
-          else {
-            const i=a;
-            elt=elt.lastChild;
-            a=i-1;
-          }
-        }
-    }
-    return(((a) => {
-      const _1=a;
-      return(_2) => unwrap(_1, _2);
-    })(root))(p[0]);
-  }
-}
-function rhtml(){
-  return _c_10.rhtml;
-}
-function wrapMap(){
-  return _c_10.wrapMap;
-}
-function defaultWrap(){
-  return _c_10.defaultWrap;
-}
-function rxhtmlTag(){
-  return _c_10.rxhtmlTag;
-}
-function rtagName(){
-  return _c_10.rtagName;
-}
-function IterSelector(el, selector, f){
-  const l=el.querySelectorAll(selector);
-  for(let i=0, _1=l.length-1;i<=_1;i++)f(l[i]);
-}
-function InsertAt(parent, pos, node){
-  let _1;
-  if(node.parentNode===parent){
-    const m=node.nextSibling;
-    let _2=Equals(m, null)?null:m;
-    _1=pos===_2;
-  }
-  else _1=false;
-  if(!_1)parent.insertBefore(node, pos);
-}
-function RemoveNode(parent, el){
-  if(el.parentNode===parent)parent.removeChild(el);
+});
+let Idle={$:0};
+let Ignore={$:4};
+let RunNow={$:2};
+let WaitForSignal={$:1};
+function ArmAfter(delayMs){
+  return{$:3, $0:delayMs};
 }
 function buildRawArguFromValues(fields){
   const parts=MarkResizable([]);
   iter((_1) => appendFieldParts(parts, _1[0], _1[1]), arrayOrEmpty_2(fields));
-  return Join_1(" ", ofSeq(parts));
+  return Join_2(" ", ofSeq(parts));
 }
 function arrayOrEmpty_2(values){
   return values==null?[]:values;
@@ -11543,52 +12205,6 @@ function reader(defaultMap){
 function group(entries){
   return OfArray(map((_1) =>[_1[0], map((t) => t[1], _1[1])], groupBy((t) => t[0], entries)));
 }
-function Int(){
-  set_counter(counter()+1);
-  return counter();
-}
-function set_counter(_1){
-  _c_7.counter=_1;
-}
-function counter(){
-  return _c_7.counter;
-}
-function Ready(Item1, Item2){
-  return{
-    $:2, 
-    $0:Item1, 
-    $1:Item2
-  };
-}
-function Forever(Item){
-  return{$:0, $0:Item};
-}
-function Waiting(Item1, Item2){
-  return{
-    $:3, 
-    $0:Item1, 
-    $1:Item2
-  };
-}
-function TextNodeDoc(Item){
-  return{$:5, $0:Item};
-}
-function EmbedDoc(Item){
-  return{$:2, $0:Item};
-}
-function AppendDoc(Item1, Item2){
-  return{
-    $:0, 
-    $0:Item1, 
-    $1:Item2
-  };
-}
-function ElemDoc(Item){
-  return{$:1, $0:Item};
-}
-function TextDoc(Item){
-  return{$:4, $0:Item};
-}
 function Obsolete(sn){
   let _1;
   const m=sn.s;
@@ -11604,11 +12220,30 @@ function Obsolete(sn){
     }
   }
 }
+function EmbedDoc(Item){
+  return{$:2, $0:Item};
+}
+function TextNodeDoc(Item){
+  return{$:5, $0:Item};
+}
+function AppendDoc(Item1, Item2){
+  return{
+    $:0, 
+    $0:Item1, 
+    $1:Item2
+  };
+}
+function TextDoc(Item){
+  return{$:4, $0:Item};
+}
+function ElemDoc(Item){
+  return{$:1, $0:Item};
+}
 class View { }
 class Exception extends Object_1 { }
-let _c_4=Lazy((_i) => class $StartupCode_Templates {
+let _c_5=Lazy((_i) => class $StartupCode_Templates {
   static {
-    _c_4=_i(this);
+    _c_5=_i(this);
   }
   static RenderedFullDocTemplate;
   static TextHoleRE;
@@ -11627,10 +12262,15 @@ function get_UseAnimations(){
   return UseAnimations();
 }
 function Play(anim){
-  return Delay(() => Bind_1(Run(() => { }, Actions(anim)), () => {
-    Finalize(anim);
-    return Return(null);
-  }));
+  const f=() => {
+    const x=Run(() => { }, Actions(anim));
+    const f_1=() => {
+      Finalize(anim);
+      return Return(null);
+    };
+    return Bind_1(x, (_1, _2) =>(f_1(_1))(_2));
+  };
+  return Delay((_1, _2) =>(f(_1))(_2));
 }
 function Append(a, a_1){
   return Anim(Append_1(a.$0, a_1.$0));
@@ -11667,15 +12307,19 @@ function get_Empty(){
   return Anim(Empty());
 }
 function BatchUpdatesEnabled(){
-  return _c_6.BatchUpdatesEnabled;
+  return _c_8.BatchUpdatesEnabled;
 }
 function StartProcessor(procAsync){
   const st=[0];
   function work(){
-    return Delay(() => Bind_1(procAsync, () => {
-      const m=st[0];
-      return Equals(m, 1)?(st[0]=0,Zero()):Equals(m, 2)?(st[0]=1,work()):Zero();
-    }));
+    const f=() => {
+      const f_1=() => {
+        const m=st[0];
+        return Equals(m, 1)?(st[0]=0,Zero()):Equals(m, 2)?(st[0]=1,work()):Zero();
+      };
+      return Bind_1(procAsync, (_1, _2) =>(f_1(_1))(_2));
+    };
+    return Delay((_1, _2) =>(f(_1))(_2));
   }
   return() => {
     const m=st[0];
@@ -11705,9 +12349,9 @@ function KeepPending(Item){
 function Terminal(Item){
   return{$:0, $0:Item};
 }
-let _c_5=Lazy((_i) => class $StartupCode_WalletClient {
+let _c_6=Lazy((_i) => class $StartupCode_WalletClient {
   static {
-    _c_5=_i(this);
+    _c_6=_i(this);
   }
   static storagePrefix;
   static {
@@ -11730,6 +12374,40 @@ class Elt extends Doc {
     this.updates_1=updates;
     this.elt=elt;
     this.rvUpdates=rvUpdates;
+  }
+}
+class DynamicAttrNode extends Object_1 {
+  push;
+  value;
+  dirty;
+  updates;
+  get NChanged(){
+    return this.updates;
+  }
+  NGetExitAnim(parent){
+    return get_Empty();
+  }
+  NGetEnterAnim(parent){
+    return get_Empty();
+  }
+  NGetChangeAnim(parent){
+    return get_Empty();
+  }
+  NSync(parent){
+    if(this.dirty){
+      (this.push(parent))(this.value);
+      this.dirty=false;
+    }
+  }
+  constructor(view, push){
+    super();
+    this.push=push;
+    this.value=void 0;
+    this.dirty=false;
+    this.updates=Map((x) => {
+      this.value=x;
+      this.dirty=true;
+    }, view);
   }
 }
 class DocElemNode {
@@ -11756,6 +12434,15 @@ class DocElemNode {
     return Create_2(DocElemNode, _2);
   }
 }
+let _c_7=Lazy((_i) => class $StartupCode_Abbrev {
+  static {
+    _c_7=_i(this);
+  }
+  static counter;
+  static {
+    this.counter=0;
+  }
+});
 class TemplateHole extends Object_1 { }
 function convertTextNode(n){
   let m, li;
@@ -11934,7 +12621,7 @@ class KeyCollection extends Object_1 {
     this.d=d;
   }
 }
-function New_68(PreviousNodes, Top){
+function New_72(PreviousNodes, Top){
   return{PreviousNodes:PreviousNodes, Top:Top};
 }
 function get_Empty_1(){
@@ -12003,7 +12690,7 @@ function Intersect(a, a_1){
 function Delay(mk){
   return(c) => {
     try {
-      (mk())(c);
+      mk(null, c);
     }
     catch(e){
       c.k(No(e));
@@ -12012,12 +12699,12 @@ function Delay(mk){
 }
 function Bind_1(r, f){
   return checkCancel((c) => {
-    r(New_71((a) => {
+    r(New_75((a) => {
       if(a.$==0){
         const x=a.$0;
         scheduler().Fork(() => {
           try {
-            (f(x))(c);
+            f(x, c);
           }
           catch(e){
             c.k(No(e));
@@ -12031,13 +12718,13 @@ function Bind_1(r, f){
   });
 }
 function Zero(){
-  return _c_11.Zero;
+  return _c_12.Zero;
 }
 function Start(c, ctOpt){
   const d=(defCTS())[0];
   const ct=ctOpt==null?d:ctOpt.$0;
   scheduler().Fork(() => {
-    if(!ct.c)c(New_71((a) => {
+    if(!ct.c)c(New_75((a) => {
       if(a.$==1)UncaughtAsyncError(a.$0);
     }, ct));
   });
@@ -12048,7 +12735,7 @@ function Return(x){
   };
 }
 function scheduler(){
-  return _c_11.scheduler;
+  return _c_12.scheduler;
 }
 function checkCancel(r){
   return(c) => {
@@ -12057,7 +12744,7 @@ function checkCancel(r){
   };
 }
 function defCTS(){
-  return _c_11.defCTS;
+  return _c_12.defCTS;
 }
 function UncaughtAsyncError(e){
   console.log("WebSharper: Uncaught asynchronous exception", e);
@@ -12091,7 +12778,7 @@ function cancel(c){
   c.k(Cc(new OperationCanceledException("New", c.ct)));
 }
 function UseAnimations(){
-  return _c_8.UseAnimations;
+  return _c_9.UseAnimations;
 }
 function Actions(a){
   return ConcatActions(choose((a_1) => a_1.$==1?Some(a_1.$0):null, ToArray_1(a.$0)));
@@ -12131,16 +12818,16 @@ function Prolong(nextDuration, anim){
   const last=Create_1(() => anim.Compute(anim.Duration));
   return{Compute:(t) => t>=dur?last.f():comp(t), Duration:nextDuration};
 }
-let _c_6=Lazy((_i) => class Proxy {
+let _c_8=Lazy((_i) => class Proxy {
   static {
-    _c_6=_i(this);
+    _c_8=_i(this);
   }
   static BatchUpdatesEnabled;
   static {
     this.BatchUpdatesEnabled=true;
   }
 });
-function New_69(Node_1, Left, Right, Height, Count){
+function New_73(Node_1, Left, Right, Height, Count){
   return{
     Node:Node_1, 
     Left:Left, 
@@ -12162,15 +12849,6 @@ function fromSeq(s){
   sortInPlace(a);
   return Build(a, 0, a.length-1);
 }
-let _c_7=Lazy((_i) => class $StartupCode_Abbrev {
-  static {
-    _c_7=_i(this);
-  }
-  static counter;
-  static {
-    this.counter=0;
-  }
-});
 class Updates_1 {
   c;
   s;
@@ -12195,7 +12873,19 @@ class Updates_1 {
     });
   }
 }
-function New_70(DynElem, DynFlags, DynNodes, OnAfterRender_1){
+class KeyNotFoundException extends Error {
+  constructor(i, _1){
+    if(i=="New"){
+      i="New_1";
+      _1="The given key was not present in the dictionary.";
+    }
+    if(i=="New_1"){
+      const message=_1;
+      super(message);
+    }
+  }
+}
+function New_74(DynElem, DynFlags, DynNodes, OnAfterRender_1){
   const _1={
     DynElem:DynElem, 
     DynFlags:DynFlags, 
@@ -12204,43 +12894,9 @@ function New_70(DynElem, DynFlags, DynNodes, OnAfterRender_1){
   SetOptional(_1, "OnAfterRender", OnAfterRender_1);
   return _1;
 }
-class DynamicAttrNode extends Object_1 {
-  push;
-  value;
-  dirty;
-  updates;
-  get NChanged(){
-    return this.updates;
-  }
-  NGetExitAnim(parent){
-    return get_Empty();
-  }
-  NGetEnterAnim(parent){
-    return get_Empty();
-  }
-  NGetChangeAnim(parent){
-    return get_Empty();
-  }
-  NSync(parent){
-    if(this.dirty){
-      (this.push(parent))(this.value);
-      this.dirty=false;
-    }
-  }
-  constructor(view, push){
-    super();
-    this.push=push;
-    this.value=void 0;
-    this.dirty=false;
-    this.updates=Map((x) => {
-      this.value=x;
-      this.dirty=true;
-    }, view);
-  }
-}
-let _c_8=Lazy((_i) => class $StartupCode_Animation {
+let _c_9=Lazy((_i) => class $StartupCode_Animation {
   static {
-    _c_8=_i(this);
+    _c_9=_i(this);
   }
   static UseAnimations;
   static CubicInOut;
@@ -12284,7 +12940,7 @@ function Concat_1(xs){
   return TreeReduce(Empty(), Append_1, x);
 }
 function Empty(){
-  return _c_12.Empty;
+  return _c_13.Empty;
 }
 function concat_3(o){
   let r=[];
@@ -12295,9 +12951,12 @@ function concat_3(o){
 function IsWhiteSpace(c){
   return c.match(new RegExp("\\s"))!==null;
 }
-let _c_9=Lazy((_i) => class Client {
+function Clear(a){
+  a.splice(0, length(a));
+}
+let _c_10=Lazy((_i) => class Client {
   static {
-    _c_9=_i(this);
+    _c_10=_i(this);
   }
   static FloatApplyChecked;
   static FloatGetChecked;
@@ -12443,12 +13102,9 @@ let _c_9=Lazy((_i) => class Client {
     this.FloatApplyChecked=(v) => ApplyValue(g_7, s_7, v);
   }
 });
-function Clear(a){
-  a.splice(0, length(a));
-}
-let _c_10=Lazy((_i) => class $StartupCode_DomUtility {
+let _c_11=Lazy((_i) => class $StartupCode_DomUtility {
   static {
-    _c_10=_i(this);
+    _c_11=_i(this);
   }
   static defaultWrap;
   static wrapMap;
@@ -12506,7 +13162,7 @@ class Easing extends Object_1 {
     this.transformTime=transformTime;
   }
 }
-function New_71(k, ct){
+function New_75(k, ct){
   return{k:k, ct:ct};
 }
 function No(Item){
@@ -12518,9 +13174,9 @@ function Ok_1(Item){
 function Cc(Item){
   return{$:2, $0:Item};
 }
-let _c_11=Lazy((_i) => class $StartupCode_Concurrency {
+let _c_12=Lazy((_i) => class $StartupCode_Concurrency {
   static {
-    _c_11=_i(this);
+    _c_12=_i(this);
   }
   static GetCT;
   static Zero;
@@ -12528,7 +13184,7 @@ let _c_11=Lazy((_i) => class $StartupCode_Concurrency {
   static scheduler;
   static noneCT;
   static {
-    this.noneCT=New_72(false, []);
+    this.noneCT=New_76(false, []);
     this.scheduler=new Scheduler();
     this.defCTS=[new CancellationTokenSource()];
     this.Zero=Return();
@@ -12537,7 +13193,7 @@ let _c_11=Lazy((_i) => class $StartupCode_Concurrency {
     };
   }
 });
-function New_72(IsCancellationRequested, Registrations){
+function New_76(IsCancellationRequested, Registrations){
   return{c:IsCancellationRequested, r:Registrations};
 }
 function Filter_1(ok, set_1){
@@ -12557,18 +13213,6 @@ function Intersect_1(a, b){
   const set_1=new HashSet("New_2", ToArray_2(a));
   set_1.IntersectWith(ToArray_2(b));
   return set_1;
-}
-class KeyNotFoundException extends Error {
-  constructor(i, _1){
-    if(i=="New"){
-      i="New_1";
-      _1="The given key was not present in the dictionary.";
-    }
-    if(i=="New_1"){
-      const message=_1;
-      super(message);
-    }
-  }
 }
 class ArgumentException extends Error {
   constructor(i, _1){
@@ -12601,22 +13245,22 @@ function ApplyValue(get_1, set_1, var_1){
   }, var_1.View)];
 }
 function StringSet(){
-  return _c_9.StringSet;
+  return _c_10.StringSet;
 }
 function StringGet(){
-  return _c_9.StringGet;
+  return _c_10.StringGet;
 }
 function StringListSet(){
-  return _c_9.StringListSet;
+  return _c_10.StringListSet;
 }
 function StringListGet(){
-  return _c_9.StringListGet;
+  return _c_10.StringListGet;
 }
 function DateTimeSetUnchecked(){
-  return _c_9.DateTimeSetUnchecked;
+  return _c_10.DateTimeSetUnchecked;
 }
 function DateTimeGetUnchecked(){
-  return _c_9.DateTimeGetUnchecked;
+  return _c_10.DateTimeGetUnchecked;
 }
 function FileApplyValue(get_1, set_1, var_1){
   let expectedValue;
@@ -12638,34 +13282,34 @@ function FileApplyValue(get_1, set_1, var_1){
   }, var_1.View)];
 }
 function FileSetUnchecked(){
-  return _c_9.FileSetUnchecked;
+  return _c_10.FileSetUnchecked;
 }
 function FileGetUnchecked(){
-  return _c_9.FileGetUnchecked;
+  return _c_10.FileGetUnchecked;
 }
 function IntSetUnchecked(){
-  return _c_9.IntSetUnchecked;
+  return _c_10.IntSetUnchecked;
 }
 function IntGetUnchecked(){
-  return _c_9.IntGetUnchecked;
+  return _c_10.IntGetUnchecked;
 }
 function IntSetChecked(){
-  return _c_9.IntSetChecked;
+  return _c_10.IntSetChecked;
 }
 function IntGetChecked(){
-  return _c_9.IntGetChecked;
+  return _c_10.IntGetChecked;
 }
 function FloatSetUnchecked(){
-  return _c_9.FloatSetUnchecked;
+  return _c_10.FloatSetUnchecked;
 }
 function FloatGetUnchecked(){
-  return _c_9.FloatGetUnchecked;
+  return _c_10.FloatGetUnchecked;
 }
 function FloatSetChecked(){
-  return _c_9.FloatSetChecked;
+  return _c_10.FloatSetChecked;
 }
 function FloatGetChecked(){
-  return _c_9.FloatGetChecked;
+  return _c_10.FloatGetChecked;
 }
 function isBlank_3(s){
   return forall_2(IsWhiteSpace, s);
@@ -12794,7 +13438,7 @@ class OperationCanceledException extends Error {
   }
 }
 function Create_1(f){
-  return New_73(false, f, forceLazy);
+  return New_77(false, f, forceLazy);
 }
 function forceLazy(){
   const v=this.v();
@@ -12806,16 +13450,16 @@ function forceLazy(){
 function cachedLazy(){
   return this.v;
 }
-let _c_12=Lazy((_i) => class $StartupCode_AppendList {
+let _c_13=Lazy((_i) => class $StartupCode_AppendList {
   static {
-    _c_12=_i(this);
+    _c_13=_i(this);
   }
   static Empty;
   static {
     this.Empty={$:0};
   }
 });
-function New_73(created, evalOrVal, force){
+function New_77(created, evalOrVal, force){
   return{
     c:created, 
     v:evalOrVal, 

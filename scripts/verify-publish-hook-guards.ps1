@@ -57,7 +57,9 @@ $cases = @(
     @{name='other-config-true'; vs='false'; flag='true'; global=''; config='Other'; os='Windows_NT'; allow=$true},
     @{name='vs-debug-false'; vs='true'; flag='false'; global=''; config='Debug'; os='Windows_NT'; allow=$false},
     @{name='vs-debug-true-global-false'; vs='true'; flag='true'; global='false'; config='Debug'; os='Windows_NT'; allow=$false},
-    @{name='cli-false-global-true'; vs='false'; flag='false'; global='true'; config='Release'; os='Windows_NT'; allow=$false}
+    @{name='cli-false-global-true'; vs='false'; flag='false'; global='true'; config='Release'; os='Windows_NT'; allow=$false},
+    @{name='explicit-true-skip-push'; vs='false'; flag='true'; global=''; config='Release'; os='Windows_NT'; skip='true'; allow=$false},
+    @{name='vs-default-skip-push'; vs='true'; flag=''; global=''; config='Release'; os='Windows_NT'; skip='true'; allow=$false}
 )
 $inputs = @(); $checks = @(); $targetsCount = 0; $outcomes = @(); $failure = $null
 $driver = New-Object Xml.XmlDocument
@@ -85,6 +87,13 @@ try {
         }
         $isUmbrella = [IO.Path]::GetFileName($path) -eq 'PulseTrade.Comm.Spa.Dynamic.fsproj'
         $targets = @($source.SelectNodes('/Project/Target') | Where-Object { $_.GetAttribute('AfterTargets') -eq 'Pack' -and $_.SelectNodes('.//Exec').Count -gt 0 })
+        $isStaged = $targets.Count -eq 1 -and $targets[0].Name -ceq 'SharedPostBuildEventAfterPack'
+        if ($isStaged) {
+            $execs = @($targets[0].SelectNodes('./Exec'))
+            if ($execs.Count -ne 2 -or @($execs | Where-Object { $_.GetAttribute('Command') -match ' -PushRelease$' }).Count -ne 1 -or @($execs | Where-Object { [string]::IsNullOrWhiteSpace($_.GetAttribute('Condition')) }).Count -ne 0) {
+                throw 'staged-local-and-publish-task-gates-required'
+            }
+        }
         $expectedNames = if ($isUmbrella) { @('PostBuildD','PostBuildR') } else { @($targets | ForEach-Object { $_.Name }) }
         if ($isActorLegacy) {
             if ($targets.Count -ne 1 -or $targets[0].Name -cne 'PostBuildR') { throw 'actor-legacy-target-required' }
@@ -92,14 +101,15 @@ try {
             $legacyCondition = "'`$(Configuration)' == 'Release'"
             $vetoCondition = $legacyCondition + " and '`$(PublishNuGetAfterPack)' != 'false'"
             if ($condition -cne $legacyCondition -and $condition -cne $vetoCondition) { throw 'actor-legacy-condition-required' }
-        } elseif (($isUmbrella -and $targets.Count -ne 2) -or (!$isUmbrella -and ($targets.Count -ne 1 -or $targets[0].Name -notmatch '^Push\w+ReleasePackageToNuGet$'))) { throw 'publisher-target-shape-changed' }
-        if ($isUmbrella -and (@($targets | ForEach-Object {$_.Name} | Sort-Object) -join '|') -ne ($expectedNames -join '|')) { throw 'umbrella-target-names-changed' }
+        } elseif (!$isStaged -and (($isUmbrella -and $targets.Count -ne 2) -or (!$isUmbrella -and ($targets.Count -ne 1 -or $targets[0].Name -notmatch '^Push\w+ReleasePackageToNuGet$')))) { throw 'publisher-target-shape-changed' }
+        if ($isUmbrella -and !$isStaged -and (@($targets | ForEach-Object {$_.Name} | Sort-Object) -join '|') -ne ($expectedNames -join '|')) { throw 'umbrella-target-names-changed' }
         $index = $inputs.Count
         $backup = Join-Path $EvidenceRoot ("source-$index.fsproj")
         [IO.File]::Copy($path, $backup, $false)
         $inputs += [pscustomobject]@{path=$path; sha256=(HashFile $backup); flag=$flag; targets=@($targets | ForEach-Object {$_.Name}); version=[string]$source.SelectSingleNode('/Project/PropertyGroup/Version').InnerText}
         $targetsCount += $targets.Count
         foreach ($case in $cases) {
+            if (!$isStaged -and $case.ContainsKey('skip')) { continue }
             $caseId = "$index-$($case.name)"
             $fixturePath = Join-Path $EvidenceRoot "$caseId.proj"
             $marker = Join-Path $EvidenceRoot "$caseId.marker"
@@ -116,16 +126,28 @@ try {
             [void](AddElement $fixture $fixtureRoot 'Target' @{Name='Pack'})
             foreach ($target in $targets) {
                 $copyTarget = AddElement $fixture $fixtureRoot 'Target' @{Name=$target.Name; AfterTargets=$target.GetAttribute('AfterTargets'); Condition=$target.GetAttribute('Condition')}
-                [void](AddElement $fixture $copyTarget 'WriteLinesToFile' @{File=$marker; Lines=$target.Name; Overwrite='false'; Encoding='UTF-8'})
+                if ($isStaged) {
+                    foreach ($exec in $target.SelectNodes('./Exec')) {
+                        $suffix = if ($exec.GetAttribute('Command') -match ' -PushRelease$') { ':publish' } else { ':local' }
+                        [void](AddElement $fixture $copyTarget 'WriteLinesToFile' @{File=$marker; Lines=($target.Name + $suffix); Overwrite='false'; Encoding='UTF-8'; Condition=$exec.GetAttribute('Condition')})
+                    }
+                } else {
+                    [void](AddElement $fixture $copyTarget 'WriteLinesToFile' @{File=$marker; Lines=$target.Name; Overwrite='false'; Encoding='UTF-8'})
+                }
             }
             if ($fixture.OuterXml -match '\$\(\[' -or $fixture.SelectNodes('//Exec|//Import|//UsingTask').Count -gt 0) { throw 'unsafe-fixture-shape' }
             [IO.File]::WriteAllText($fixturePath, $fixture.OuterXml, $utf8)
-            $propertiesText = "Configuration=$($case.config);OS=$($case.os);BuildingInsideVisualStudio=$($case.vs);PublishNuGetAfterPack=$($case.global)"
+            $propertiesText = "Configuration=$($case.config);OS=$($case.os);BuildingInsideVisualStudio=$($case.vs);PublishNuGetAfterPack=$($case.global);SkipNuGetPush=$($case.skip)"
             if ($flag -ne '' -and $case.flag -ne '') { $propertiesText += ";$flag=$($case.flag)" }
             [void](AddElement $driver $probe 'MSBuild' @{Projects=$fixturePath; Targets='Pack'; BuildInParallel='false'; Properties=$propertiesText})
             $allowed = if ($isActorLegacy) { $case.global -ne 'false' } elseif ($case.allow -is [string]) { !$isUmbrella } else { [bool]$case.allow }
             $expected = @()
-            if ($allowed) {
+            if ($isStaged) {
+                if ($case.os -eq 'Windows_NT') {
+                    $suffix = if ($allowed -and $case.config -eq 'Release') { ':publish' } else { ':local' }
+                    $expected = @($targets[0].Name + $suffix)
+                }
+            } elseif ($allowed) {
                 if ($isActorLegacy -and $case.config -eq 'Release') { $expected = @('PostBuildR') }
                 elseif ($isUmbrella -and $case.config -eq 'Release') { $expected = @('PostBuildR') }
                 elseif ($isUmbrella -and $case.config -eq 'Debug') { $expected = @('PostBuildD') }
