@@ -156,7 +156,7 @@ module PtcsAclExtension =
         options.Hub.RegisterClientExtension(
             { ExtensionId = extensionId
               DisplayName = Some "PTCS.ACL"
-              MetadataJson = Some """{"kind":"ptcs-acl","package":"PulseTrade.Comm.Spa.ACL","version":"0.1.0-alpha11","clientCapabilityProvider":true}"""
+              MetadataJson = Some """{"kind":"ptcs-acl","package":"PulseTrade.Comm.Spa.ACL","version":"0.1.0-alpha22","clientCapabilityProvider":true,"commandAuthorizationTargetResolver":true}"""
               ScriptUrls = [ scriptUrl ]
               AppendPageShapes = [] })
         |> ignore
@@ -168,6 +168,9 @@ module PtcsAclExtension =
 
     let withAuditSink sink acl =
         PtcsAcl.withAuditSink sink acl
+
+    let withCommandAuthorizationTargetResolver resolver acl =
+        PtcsAcl.withCommandAuthorizationTargetResolver resolver acl
 
     let useAcl (acl: PtcsAclOptions) (options: ServerOptions) =
         options

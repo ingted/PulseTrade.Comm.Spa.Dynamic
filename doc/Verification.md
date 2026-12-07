@@ -717,3 +717,17 @@ The current [upstream compiler entrypoint](https://github.com/dotnet-websharper/
 ### 2026-12-06 compiler service release and completed main regression
 
 Correction to the earlier permission-blocker diagnosis: the initial inventory checked wsfsc clients and missed wsfscservice background processes. The user explicitly authorized stopping all wsfscservice processes. Two were present, one with approximately2.4GiB working set. After stopping them, the old websharper.log was no longer present; no ACL change or manual file deletion was required. The original Release ProjectReference build then passed, and the original Dynamic/composer runner executed33/33 with zero ignored/failed/errored. Its verbose raw stdout exceeded the guard limit, so only a new bounded summary capture was read; exit0 alone was not used as the test oracle. The newly spawned compiler service was stopped after the build/test work to release its retained resources. All65 existing targeted Dynamic/composer, Ptcs adapter and TA client tests for this closure have now passed (33+15+17); this still does not claim browser or production-service acceptance.
+
+### 00331 Spa14 exact dependency closure (2026-12-07)
+
+The canonical C:/Users/Administrator/test_gemini/PulseTrade.Comm.Spa.Dynamic branch20260915_033.ptcs_group_support producer candidates ACL0.2.22 / Dynamic0.2.2 / Ptcs0.2.12 / Ptcs.Client0.2.16 / Login0.2.20 retain the existing V1 APIs and exact-pin Spa0.3.14. The separate dirty G:/PulseTrade.Comm.Spa.Dynamic checkout is untouched. Existing dirty ACL.Library resolver forwarding/capability metadata and the Ptcs.Tests blank-line deletion are preserved; these were not introduced as new ACL semantics in this dependency update.
+
+DYN-VFY-001 full WebSharper/server producer builds and the existing automatic local PostPack flow executed with SkipNuGetPush=true and PublishNuGetAfterPack=false. Dynamic/ACL/Login each had1 existing WS9002 warning, Ptcs1 existing FS0025 at TaResearchTransient.fs:687, Client1 existing FS0025 at Client.fs:823, all0 errors. DYN-VFY-004,013,014 test projects each explicitly restored and built0W/0E, then executed33/33,15/15,17/17 respectively, all0 ignored/failed/errored. Dynamic test output54340bytes was rejected by the guard and read only through bounded summary selectors. No live demo/browser/production service/SQL acceptance or public NuGet push is included. Direct packaged ACL resolver/Host persistence gates remain in the consumer repository.
+
+| Package | Version | SHA-256 (identical local feed) |
+|---|---|---|
+| PulseTrade.Comm.Spa.Dynamic | 0.2.2 | 3DC259E40C604065C824F5A15D49F448081A922ECE53AFE1E7BC584F9F1C06C6 |
+| PulseTrade.Comm.Spa.ACL | 0.2.22 | E297C53D07BCD49558049BA262C405E0BFA090301FB0900EE98DDA096A06AB15 |
+| PulseTrade.Comm.Spa.Login | 0.2.20 | 0B553761380D320D3A36BCAF47E4A0C38156840213D222B7467F89B3CE17EC7F |
+| PulseTrade.Comm.Spa.Dynamic.Ptcs | 0.2.12 | 10FF2E8E85074ED1B6CF9FA38CEDB79C28E4D2C90B6887AF686E7AE76B267120 |
+| PulseTrade.Comm.Spa.Dynamic.Ptcs.Client | 0.2.16 | ABE76BC997D7F6BBF984C7DCA9D78CCA34CB530692DF55FDFE7A4619EF19846E |

@@ -11,6 +11,6 @@
   <ItemGroup>
     <PackageReference Include="Expecto" Version="[11.1.1]" />
     <PackageReference Include="FSharp.Core" Version="[10.1.403]" />
-    <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Ptcs.Client" Version="[0.2.15]" />
+    <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Ptcs.Client" Version="[0.2.16]" />
   </ItemGroup>
 </Project>

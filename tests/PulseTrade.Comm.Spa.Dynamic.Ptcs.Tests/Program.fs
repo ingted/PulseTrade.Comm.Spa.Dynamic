@@ -356,7 +356,6 @@ let tests =
                           coverageDirection = "earlier"
                           coverageRangeAuthority = "explicit-bounds" }
                   |> TaResearchBrowserWire.clientFrameFromWire
-
               Expect.equal browserCursor (Ok cursor) "browser cursor wire must preserve base identity and UTC event-time."
               Expect.equal browserRange (Ok range) "browser range wire must preserve the versioned ordinal request.")
 
