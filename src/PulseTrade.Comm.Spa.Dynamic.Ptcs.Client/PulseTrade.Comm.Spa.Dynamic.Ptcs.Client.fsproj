@@ -4,7 +4,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
     <IsPackable>true</IsPackable>
     <PackageId>PulseTrade.Comm.Spa.Dynamic.Ptcs.Client</PackageId>
-    <Version>0.2.16</Version>
+    <Version>0.2.17</Version>
     <Authors>PulseTrade Team</Authors>
     <Description>Pure WebSharper same-origin PTCS transient client adapter for Dynamic TA Research.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -27,7 +27,7 @@
     <PackageReference Include="FSharp.Core" Version="[10.1.403]" />
     <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Contracts" Version="[0.1.45]" />
     <PackageReference Include="PulseTrade.Comm.Spa.Dynamic.Renderer" Version="[0.4.0]" />
-    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.14]" />
+    <PackageReference Include="PulseTrade.Comm.Spa" Version="[0.3.15]" />
     <PackageReference Include="WebSharper.FSharp" Version="[10.1.10.687]" />
     <PackageReference Include="WebSharper.UI" Version="[10.1.8.687]" />
   </ItemGroup>

@@ -731,3 +731,15 @@ DYN-VFY-001 full WebSharper/server producer builds and the existing automatic lo
 | PulseTrade.Comm.Spa.Login | 0.2.20 | 0B553761380D320D3A36BCAF47E4A0C38156840213D222B7467F89B3CE17EC7F |
 | PulseTrade.Comm.Spa.Dynamic.Ptcs | 0.2.12 | 10FF2E8E85074ED1B6CF9FA38CEDB79C28E4D2C90B6887AF686E7AE76B267120 |
 | PulseTrade.Comm.Spa.Dynamic.Ptcs.Client | 0.2.16 | ABE76BC997D7F6BBF984C7DCA9D78CCA34CB530692DF55FDFE7A4619EF19846E |
+
+### 00331 SPA15 expiry correction dependency closure
+
+After the immutable C22 checkpoint4693c64, the same five producers advanced to ACL23/Dynamic2.3/Ptcs13/Client17/Login21 exact Spa15. All original full WebSharper/server builds and automatic local stages completed without public push, retaining one existing warning each (WS9002 for Dynamic/ACL/Login; FS0025 TaResearchTransient687/Client823 for Ptcs/Client). Corresponding tests explicitly restored/built0W/0E, then passed33/33,15/15 at15:55:58 and17/17 at15:57:17+08, all0 ignored/failed/errored. Dynamic33 completed15:35:14. No UI/browser acceptance is claimed.
+
+| Package | Version | SHA-256 (SDK feed identical) |
+|---|---|---|
+| PulseTrade.Comm.Spa.Dynamic | 0.2.3 | 87E2E831AA306FA52054CD9996F555EFDE2BF6E8047A32E5A95742B07CA278BC |
+| PulseTrade.Comm.Spa.ACL | 0.2.23 | F6E1DF50EF6E84561BC4FD03CADE8D54C0D5E2232CEDD5644A3FC0DCB217F485 |
+| PulseTrade.Comm.Spa.Login | 0.2.21 | 9FE71D0E45557E9965BE21AC0B0F550F4803FC1382CC6BDF79B77FBA7DCB158F |
+| PulseTrade.Comm.Spa.Dynamic.Ptcs | 0.2.13 | F74DC8D59164039F41B336A1D66C63553D5620CED825FE3D6AAB064BD32B67D5 |
+| PulseTrade.Comm.Spa.Dynamic.Ptcs.Client | 0.2.17 | A36AD04104A81B26757A47BC7BF0E8F24DC629DA21818A9E177ACFEF7C57521D |
