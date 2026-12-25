@@ -529,7 +529,7 @@ module PtcsLogin =
 
     let fromLoginCore core =
         { Core = core
-          Cookie = LoginCookiePolicy.create core.Security.DeploymentProfile "ptc_login_session"
+          Cookie = LoginCookiePolicy.create core.Security.DeploymentProfile (OAuth.scopedCookieName "ptc_login_session" core.Security.HostId)
           LoginPath = "/login"
           SubmitPath = "/login/api/submit"
           SessionPath = "/login/api/session"
@@ -547,7 +547,7 @@ module PtcsLogin =
         | Microsoft.FSharp.Core.Ok snapshot ->
             let security =
                 { snapshot.Security with
-                    ReturnUrlWhitelist = [ "/"; "/chat"; "/sets"; "/actors"; "/fcell-chat"; "/fcell-list"; "/fcell-grid"; "/page" ] }
+                    ReturnUrlWhitelist = [ "/"; "/chat"; "/sets"; "/actors"; "/management"; "/line"; "/fcell-chat"; "/fcell-list"; "/fcell-grid"; "/page" ] }
 
             Microsoft.FSharp.Core.Ok
                 { TokenIssuer = dependencies.TokenIssuer

@@ -2,6 +2,13 @@
 
 Open PTCS Login extension package.
 
+Version 0.2.22 scopes the password session cookie with `LoginConfig.Token.HostId`.
+Hosts must supply their stable service identity so concurrent prod/test installations
+on the same browser hostname retain independent logins. Management and LINE are
+valid login return paths, including canonical casing; they no longer fall back to
+the default Actors destination. Existing accounts and persisted business data are
+retained; each installation needs one fresh login after its cookie name changes.
+
 This package provides the final NuGet boundary for PTCS local-login wiring. The
 closed packages `PulseTrade.Comm.Spa` and `PulseTrade.Comm.Login.Core` retain the
 host SPI and token/session lifecycle contracts, while this open package owns the
