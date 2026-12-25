@@ -2,6 +2,9 @@
 
 Open PTCS Login extension package.
 
+Version 0.2.24 aligns the exact Core dependency with 0.3.18; the host-scoped
+cookie and return-path behavior introduced in 0.2.22 is retained.
+
 Version 0.2.22 scopes the password session cookie with `LoginConfig.Token.HostId`.
 Hosts must supply their stable service identity so concurrent prod/test installations
 on the same browser hostname retain independent logins. Management and LINE are
