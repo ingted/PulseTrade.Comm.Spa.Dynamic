@@ -11,7 +11,7 @@
     <WebSharperProject>Bundle</WebSharperProject>
     <WebSharperBundleOutputDir>wwwroot\js</WebSharperBundleOutputDir>
     <WebSharperRunCompiler>true</WebSharperRunCompiler>
-    <WebSharperTimingLog>obj\$(Configuration)\$(TargetFramework)\websharper.log</WebSharperTimingLog>
+    <WebSharperStandalone>true</WebSharperStandalone>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PowerShellExe Condition="'$(OS)' == 'Windows_NT'">powershell</PowerShellExe>
