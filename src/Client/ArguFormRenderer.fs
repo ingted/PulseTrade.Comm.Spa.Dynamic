@@ -1138,12 +1138,12 @@ module ArguFormRenderer =
         else
             let root = element "div" "dynamic-argu-form" "Loading Dynamic Argu form..." |> setTestId "dynamic-argu-form"
             let showResolutionFailure message =
-                if String.IsNullOrEmpty draft then
-                    renderFallbackSchemaWithWarning root context typeName message
-                else
-                    root.TextContent <- ""
-                    append root [| errorNode "目前草稿無法轉成 Form；請切回 Plain 修正，原文字已保留。" :> Node
-                                   renderComposerModeControl context :> Node |] |> ignore
+                // Resolving/validating the authored draft is not permission to
+                // remove the registered editing surface. Initialization never
+                // publishes defaults back over context.valueText.
+                renderFallbackSchemaWithWarning root context typeName
+                    (if String.IsNullOrEmpty draft then message
+                     else "目前草稿未通過驗證；原文字已保留，表單欄位仍可修正。 " + message)
 
             if isBackendTarget then
                 let request: ResolveTargetRequestDto = { keys = resolveKeyParts }

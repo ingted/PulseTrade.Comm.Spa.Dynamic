@@ -2561,3 +2561,9 @@ Renderer 的 grid 與左右 labels 共用 yAxisTickGeometry 輸出的 value/pixe
 - Final SHA-256：Dynamic0.1.49=`6932E3795D38317352F27DA9B945F75E7E33DBBD4F9CCD26CA1F08A5F206CB6E`；Ptcs0.2.8=`1EBE65E7F5AFCA328FF0FD48B36F0F37E028CD67A2D9412314AB0369A65640FA`；Client0.2.12=`9B60457F24B0E5597BAA69C71826339A3D055EAB06B95AE3B08DBBBA4E8176E6`；Spa.ACL0.2.17=`F2C948CF20A17114533CB2DE9405DBEA7332AD692585B39AF3946F51AD83A9CF`；Spa.Login0.2.16=`E437C7C7E4AF36A694358AC5EB6CE2FAA4B5CA92BF3AECE39A4E4E3BF459DBE4`。
 - 五包source/library-packs SHA parity與nuspec checkpoint commit皆通過。branch在本輪前已ahead 5，故本地commit未push，避免夾帶非本輪歷史；未public NuGet push、部署或啟動LiveDemo。
 - Final `check.fsx`=`PASS=34 WARN=5 FAIL=2`；兩個FAIL是本輪前既有Renderer／Interactive.Client0.3.38的DevLog與最高優先WBS版本gate。使用者已明確允許保留這兩項FAIL並要求只提交本輪檔案，故未修改或納入Daedalus-owned WIP。
+
+## 2026-12-26 Form validation與editing surface候選
+
+原showResolutionFailure對非空authored draft清掉Form，只留切回Plain警告，使人無法在原controls修正。候選改為使用已註冊schema fallback並保留context.valueText；初始化期間不呼叫setValue覆蓋原草稿。validation warning仍明示，不自動送出defaults，也沒有把非法值改expected當合法。
+
+原Host/Playwright live verifier新增非空draft→resolve failure→controls仍在→切Plain回讀exact raw→切Form恢復，source Dynamic bundle在owned loopback與E槽隔離PCSL PASS；source build亦過。raw textarea在Form時detached，oracle改為原生切回Plain後讀value。舊正式bundle的同verifier比較先卡於full/partial selected-key前置條件，未到相同oracle，不宣稱matched RED/GREEN。Core retain-DOM候選尚未部署／完成同組合UI gate。未發布新NuGet或覆寫既有0.2.3 local package；其他tests fsproj／generated JS已有shared dirty，未修改或混入提交。Raw typed fCell eval、mode-specific rendering、V4整合仍為active goal未完成事項，見G:/PulseTrade.fs指定.2.md與form-candidate.json。
