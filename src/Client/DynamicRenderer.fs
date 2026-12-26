@@ -9,6 +9,18 @@ open WebSharper.UI.Client
 [<JavaScript>]
 module DynamicRenderer =
 
+    // Legacy transcript headers are recognized only at the start of a message.
+    // The same words inside JSON labels are ordinary payload content.
+    let replyPayload (rawContent:string) =
+        let content=if isNull rawContent then "" else rawContent.Trim()
+        let replyHeader="replied msg:"
+        if content.StartsWith(replyHeader) then Some(content.Substring(replyHeader.Length).Trim())
+        elif content.StartsWith("argu msg:") then
+            let marker="\n"+replyHeader
+            let index=content.IndexOf(marker)
+            if index<0 then None else Some(content.Substring(index+marker.Length).Trim())
+        else Some content
+
     let E name attrs (children: seq<#Doc>) =
         Doc.Element name attrs (children |> Seq.cast<Doc>) :> Doc
     let V name attrs =
@@ -49,15 +61,10 @@ module DynamicRenderer =
     /// Recognize the static Canvas dialect before claiming a message. Unknown
     /// documents must remain readable JSON, rather than mounting an empty canvas.
     let tryCanvasNodes (payload: obj) =
-        let supported =
-            [| "Heading"; "Label"; "TextInput"; "Row"; "Column"; "Divider"
-               "Dropdown"; "SelectBox"; "DataGrid"; "Button"; "AppLoader"
-               "ColorPicker"; "DatePicker"; "TimePicker"; "Pagination"
-               "AutoComplete"; "Rolling"; "Tree"; "ContextMenu" |]
         let rec validNode node =
             let kind = getText "type" "" node
-            Array.contains kind supported
-            && (if kind="Row" || kind="Column" then
+            PulseTrade.Comm.Spa.Dynamic.Server.StaticCanvasNodeContract.isSupported kind
+            && (if PulseTrade.Comm.Spa.Dynamic.Server.StaticCanvasNodeContract.isContainer kind then
                     match tryGet<obj> "children" node with
                     | Some children when JS.Global?Array?isArray(children) ->
                         (As<obj array> children) |> Array.forall validNode
@@ -78,7 +85,8 @@ module DynamicRenderer =
             let payload = JSON.Parse content
             let protocol = getText "protocol" "" payload
             if getText "schema" "" payload = "fskynet-sdui"
-               && protocol <> "sdui-runtime.v1" && protocol <> "sdui-runtime.v2"
+               && protocol = ""
+               && ([| ""; "Canvas" |] |> Array.contains (getText "surface" "" payload))
                && (tryCanvasNodes payload |> Option.isSome) then Some payload
             else None
         with _ -> None
@@ -313,22 +321,15 @@ module DynamicRenderer =
     let TryRender (rawContent: string) : option<Doc> =
         if IsClient then JS.Global?console?log("DynamicRenderer.TryRender called with:", rawContent)
 
-        let replyIndex = rawContent.IndexOf("replied msg:")
-        let outboundOnly =
-            replyIndex < 0
-            && rawContent.IndexOf("argu msg:") >= 0
-
-        let content =
-            let idx = replyIndex
-            if idx >= 0 then
-                let jsonPart = rawContent.Substring(idx + "replied msg:".Length).Trim()
-                jsonPart
-            else
-                rawContent
+        let reply = replyPayload rawContent
+        let content = reply |> Option.defaultValue ""
 
         if IsClient then JS.Global?console?log("Content after strip:", content)
-        if outboundOnly then
+        if Option.isNone reply then
             None
+        elif not IsClient then
+            if PulseTrade.Comm.Spa.Dynamic.Server.SduiPayloadClassifier.isStaticCanvasPayload content then Some Doc.Empty
+            else None
         else
             match tryStaticCanvas content with
             | Some _ ->

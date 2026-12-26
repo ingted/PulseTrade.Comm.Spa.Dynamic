@@ -194,11 +194,7 @@ function renderAppendInput(ctx){
   else {
     const root=setTestId("dynamic-argu-form", element("div", "dynamic-argu-form", "Loading Dynamic Argu form..."));
     const showResolutionFailure=(message) => {
-      if(IsNullOrEmpty(draft))renderFallbackSchemaWithWarning(root, ctx, typeName, message);
-      else {
-        root.textContent="";
-        append(root, [errorNode("\u76ee\u524d\u8349\u7a3f\u7121\u6cd5\u8f49\u6210 Form\uff1b\u8acb\u5207\u56de Plain \u4fee\u6b63\uff0c\u539f\u6587\u5b57\u5df2\u4fdd\u7559\u3002"), renderComposerModeControl(ctx)]);
-      }
+      renderFallbackSchemaWithWarning(root, ctx, typeName, IsNullOrEmpty(draft)?message:"\u76ee\u524d\u8349\u7a3f\u672a\u901a\u904e\u9a57\u8b49\uff1b\u539f\u6587\u5b57\u5df2\u4fdd\u7559\uff0c\u8868\u55ae\u6b04\u4f4d\u4ecd\u53ef\u4fee\u6b63\u3002 "+message);
     };
     if(isBackendTarget){
       postJson("/client-extensions/dynamic/argu/resolve-target", New_5(resolveKeyParts), (reply) => {
@@ -346,18 +342,6 @@ function renderFallbackSchemaWithWarning(root, context, typeName, message){
     else root.insertBefore(warning, root.firstChild);
   }
 }
-function renderComposerModeControl(context){
-  const group_1=setTestId("append-composer-mode", element("div", "append-composer-mode", null));
-  group_1.setAttribute("data-mode", "form");
-  const plain=button("append-composer-mode-button", "append-composer-mode-plain", "Plain");
-  const formButton=button("append-composer-mode-button", "append-composer-mode-form", "Form");
-  plain.setAttribute("aria-pressed", "false");
-  formButton.setAttribute("aria-pressed", "true");
-  plain.addEventListener("click", () => context.setComposerMode("plain"));
-  formButton.addEventListener("click", () => context.setComposerMode("form"));
-  append(group_1, [plain, formButton]);
-  return group_1;
-}
 function postJson(url, body, onOk, onError){
   const headers=new Headers();
   headers.set("Content-Type", "application/json");
@@ -478,6 +462,19 @@ function errorMessage(error){
 function unionCaseNamesFromContext(ctx, schema){
   const allowed=filter((x) =>!isBlank(x), map(asText, arrayOrEmpty(ctx.unionCaseNames)));
   return length(allowed)===0?map((a) => a.name, arrayOrEmpty(schema.unionCases)):allowed;
+}
+function renderComposerModeControl(context){
+  const group_1=setTestId("append-composer-mode", element("div", "append-composer-mode", null));
+  group_1.setAttribute("data-mode", "form");
+  const plain=button("append-composer-mode-button", "append-composer-mode-plain", "Plain");
+  const formButton=button("append-composer-mode-button", "append-composer-mode-form", "Form");
+  plain.setAttribute("aria-pressed", "false");
+  formButton.setAttribute("aria-pressed", "true");
+  plain.addEventListener("click", () => context.setComposerMode("plain"));
+  formButton.addEventListener("click", () => context.setComposerMode("form"));
+  if(context.shape=="actor-dynamic")append(group_1, [plain, formButton]);
+  else group_1.appendChild(formButton);
+  return group_1;
 }
 function buildRawArgu(unionCase, fieldGetters){
   const raw=buildRawArguFromValues(map((_1) =>[_1[0], _1[1]()], fieldGetters));
@@ -7309,23 +7306,25 @@ function Some(Value){
 }
 function TryRender(rawContent){
   globalThis.console.log(["DynamicRenderer.TryRender called with:", rawContent]);
-  const replyIndex=rawContent.indexOf("replied msg:");
-  const outboundOnly=replyIndex<0&&rawContent.indexOf("argu msg:")>=0;
-  const content=replyIndex>=0?Trim(rawContent.substring(replyIndex+"replied msg:".length)):rawContent;
+  const reply=replyPayload(rawContent);
+  const content=reply==null?"":reply.$0;
   globalThis.console.log(["Content after strip:", content]);
-  if(outboundOnly)return null;
+  if(reply==null)return null;
   else {
-    const m=tryGetSchema(content);
-    return m!=null&&m.$==1&&m.$0=="fskynet-sdui"?(globalThis.console.log("Schema is fskynet-sdui, rendering canvas!"),Some(createSduiCanvas(content))):(globalThis.console.log(["Schema not matched:", tryGetSchema(content)]),null);
+    const _1=tryStaticCanvas(content);
+    return _1!=null&&_1.$==1?(globalThis.console.log("Schema is fskynet-sdui, rendering canvas!"),Some(createSduiCanvas(content))):(globalThis.console.log(["Schema not matched:", tryGetSchema(content)]),null);
   }
 }
-function tryGetSchema(jsonStr){
-  try {
-    return tryGet("schema", JSON.parse(jsonStr));
+function replyPayload(rawContent){
+  const content=rawContent==null?"":Trim(rawContent);
+  const replyHeader="replied msg:";
+  if(StartsWith(content, replyHeader))return Some(Trim(content.substring(replyHeader.length)));
+  else if(StartsWith(content, "argu msg:")){
+    const marker="\n"+replyHeader;
+    const index=content.indexOf(marker);
+    return index<0?null:Some(Trim(content.substring(index+marker.length)));
   }
-  catch(m){
-    return null;
-  }
+  else return Some(content);
 }
 function createSduiCanvas(jsonStr){
   let _1;
@@ -7343,9 +7342,19 @@ function createSduiCanvas(jsonStr){
   const isCodeExpanded=_c.Create_1(false);
   return E_1("div", [Attr.Create("class", "sdui-summary-card"), Attr.Create("style", "border: 1px solid #5bc0de; padding: 15px; border-radius: 6px; background: rgba(91, 192, 222, 0.1); margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start;")], [E_1("strong", [Attr.Create("style", "display: block; margin-bottom: 5px; color: #5bc0de; font-size: 1.1em;")], [Doc.TextNode("\ud83d\udcc8 FSkynet \u52d5\u614b\u756b\u5e03 (Canvas)")]), E_1("span", [Attr.Create("class", "muted"), Attr.Create("style", "display: block; font-size: 0.9em; margin-bottom: 12px; color: #aaa;")], [Doc.TextNode("\u9ede\u64ca\u5c55\u958b\u4ee5\u986f\u793a\u5177\u5099\u6392\u5e8f\u3001\u7be9\u9078\u53ca\u4e0b\u55ae\u529f\u80fd\u7684\u4e92\u52d5\u5f0f\u7db2\u683c\u8207\u5716\u8868\u3002")]), E_1("pre", [Dynamic("class", Map((e) => e?"sdui-json-snippet expanded":"sdui-json-snippet", isCodeExpanded.View)), Attr.Create("title", "\u9ede\u64ca\u6aa2\u8996\u5b8c\u6574 JSON"), Handler("click", () =>() => isCodeExpanded.Set(!isCodeExpanded.Get()))], [Doc.TextView(Map((e) => e?jsonStr:jsonSnippet, isCodeExpanded.View))]), E_1("button", [Attr.Create("class", "btn btn-info"), Attr.Create("style", "background: #5bc0de; color: #111; font-weight: bold; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; margin-bottom: 10px;"), Handler("click", () =>() => isExpanded.Set(!isExpanded.Get()))], [Doc.TextView(Map((e) => e?"\u6536\u5408 Canvas":"\u5c55\u958b Canvas", isExpanded.View))]), Doc.EmbedView(Map((expanded) => expanded?E_1("div", [Attr.Create("style", "position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.8); z-index: 9999; display: flex; flex-direction: column; padding: 40px; box-sizing: border-box;")], [E_1("div", [Attr.Create("style", "display: flex; justify-content: space-between; align-items: center; background: #1e1e1e; padding: 15px 25px; border-radius: 8px 8px 0 0; color: #fff; font-family: sans-serif; box-shadow: 0 4px 6px rgba(0,0,0,0.3);")], [E_1("h2", [Attr.Create("style", "margin: 0; font-size: 1.5rem; font-weight: normal;")], [Doc.TextNode("FSkynet SDUI Canvas")]), E_1("button", [Attr.Create("class", "btn btn-danger"), Attr.Create("style", "background: #d9534f; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;"), Handler("click", () =>() => isExpanded.Set(false))], [Doc.TextNode("\u95dc\u9589 Canvas")])]), E_1("div", [Attr.Create("style", "flex: 1; background: #2b2b2b; padding: 30px; overflow-y: auto; border-radius: 0 0 8px 8px; color: #eee; font-family: sans-serif;")], [createSduiCanvasBody(jsonStr)])]):Doc.Empty, isExpanded.View))]);
 }
-function tryGet(name, value){
+function tryGetSchema(jsonStr){
   try {
-    return value==null||!value.hasOwnProperty(name)?null:Some(value[name]);
+    return tryGet("schema", JSON.parse(jsonStr));
+  }
+  catch(m){
+    return null;
+  }
+}
+function tryStaticCanvas(content){
+  try {
+    const payload=JSON.parse(content);
+    const protocol=getText("protocol", "", payload);
+    return getText("schema", "", payload)=="fskynet-sdui"&&protocol==""&&arrContains(getText("surface", "", payload), ["", "Canvas"])&&tryCanvasNodes(payload)!=null?Some(payload):null;
   }
   catch(m){
     return null;
@@ -7357,11 +7366,9 @@ function E_1(name, attrs, children){
 function createSduiCanvasBody(jsonStr){
   try {
     const payloadObj=JSON.parse(jsonStr);
-    const o=tryGet("ui", payloadObj);
-    const sduiNode=o==null?tryGet("sdui", payloadObj):(o.$0,o);
+    const sduiNode=tryCanvasNodes(payloadObj);
     if(sduiNode!=null&&sduiNode.$==1){
-      const unwrapped=unwrapFCell(sduiNode.$0);
-      const content=Doc.Concat(ofArray(map((item) => renderNode(item, payloadObj), globalThis.Array.isArray(unwrapped)?unwrapped:[unwrapped])));
+      const content=Doc.Concat(ofArray(map((item) => renderNode(item, payloadObj), sduiNode.$0)));
       return E_1("div", [Attr.Create("class", "sdui-canvas-content")], [content]);
     }
     else return E_1("div", [Attr.Create("class", "sdui-canvas-error")], [Doc.TextNode("SDUI Canvas has no ui or sdui document.")]);
@@ -7370,13 +7377,46 @@ function createSduiCanvasBody(jsonStr){
     return E_1("pre", [Attr.Create("class", "sdui-canvas-error")], [Doc.TextNode("Error parsing SDUI Canvas: "+error.message)]);
   }
 }
-function unwrapFCell(value){
+function tryGet(name, value){
   try {
-    return"unwrapFCell"in globalThis?globalThis.unwrapFCell(value):value;
+    return value==null||!value.hasOwnProperty(name)?null:Some(value[name]);
   }
   catch(m){
-    return value;
+    return null;
   }
+}
+function getText(name, fallback, value){
+  const o=filter_1((x) =>!IsNullOrWhiteSpace(x), tryGet(name, value));
+  return o==null?fallback:o.$0;
+}
+function tryCanvasNodes(payload){
+  let _1;
+  function validNode(node){
+    const kind=getText("type", "", node);
+    if(isSupported(kind)){
+      if(isContainer(kind)){
+        const m=tryGet("children", node);
+        return m!=null&&m.$==1&&(globalThis.Array.isArray(m.$0)&&forall(validNode, m.$0));
+      }
+      else return true;
+    }
+    else return false;
+  }
+  try {
+    const o=tryGet("ui", payload);
+    const o_1=o==null?tryGet("sdui", payload):(o.$0,o);
+    if(o_1==null)_1=null;
+    else {
+      const unwrapped=unwrapFCell(o_1.$0);
+      const value=Equals(typeof unwrapped, "string")?JSON.parse(unwrapped):unwrapped;
+      const nodes=globalThis.Array.isArray(value)?value:[value];
+      _1=forall(validNode, nodes)?Some(nodes):null;
+    }
+  }
+  catch(m){
+    _1=null;
+  }
+  return _1;
 }
 function renderNode(obj, payloadObj){
   if(Equals(typeof obj, "undefined")||Equals(obj, null))return Doc.Empty;
@@ -7474,9 +7514,13 @@ function renderNode(obj, payloadObj){
     }
   }
 }
-function getText(name, fallback, value){
-  const o=filter_1((x) =>!IsNullOrWhiteSpace(x), tryGet(name, value));
-  return o==null?fallback:o.$0;
+function unwrapFCell(value){
+  try {
+    return"unwrapFCell"in globalThis?globalThis.unwrapFCell(value):value;
+  }
+  catch(m){
+    return value;
+  }
 }
 function V_1(name, attrs){
   return Doc.Element(name, attrs, FSharpList.Empty);
@@ -7511,32 +7555,19 @@ function tryResolve(context){
 function tryStaticCanvasPayload(rawContent){
   const content=extractReplyPayload(rawContent);
   try {
-    const payload=JSON.parse(content);
-    const o=tryGet("schema", payload);
-    const schema=o==null?"":o.$0;
-    const o_1=tryGet("protocol", payload);
-    const protocol=o_1==null?"":o_1.$0;
-    return schema=="fskynet-sdui"&&protocol!="sdui-runtime.v1"&&protocol!="sdui-runtime.v2"&&(tryGet("ui", payload)!=null||tryGet("sdui", payload)!=null)?Some([content, payload]):null;
+    const o=tryStaticCanvas(content);
+    return o==null?null:Some([content, o.$0]);
   }
   catch(m){
     return null;
   }
 }
 function staticCanvasSummary(payload){
-  let o;
-  const o_1=tryGet("ui", payload);
-  const o_2=o_1==null?tryGet("sdui", payload):(o_1.$0,o_1);
-  const o_3=o_2==null?null:Some(unwrapFCell(o_2.$0));
-  if(o_3==null)o=null;
-  else {
-    const value=o_3.$0;
-    let _1=globalThis.Array.isArray(value)?value:[value];
-    o=Some(_1);
-  }
+  const o=tryCanvasNodes(payload);
   const nodes=o==null?[]:o.$0;
-  const o_4=tryPick((node) => getText("type", "", node)=="Heading"?tryGet("text", node):null, nodes);
-  let _2=o_4==null?"SDUI Canvas":o_4.$0;
-  return[_2, length(nodes)];
+  const o_1=tryPick((node) => getText("type", "", node)=="Heading"?tryGet("text", node):null, nodes);
+  let _1=o_1==null?"SDUI Canvas":o_1.$0;
+  return[_1, length(nodes)];
 }
 function renderSummary(title, elementCount){
   const root=globalThis.document.createElement("div");
@@ -7550,10 +7581,8 @@ function clearHost(host){
     host.removeChild(host.firstChild);
 }
 function extractReplyPayload(rawContent){
-  const value=rawContent==null?"":Trim(rawContent);
-  const marker="replied msg:";
-  const index=value.indexOf(marker);
-  return index>=0?Trim(value.substring(index+marker.length)):value;
+  const o=replyPayload(rawContent);
+  return o==null?"":o.$0;
 }
 function toInt(x){
   const u=toUInt(x);
@@ -8297,6 +8326,16 @@ function ofList(xs){
     }
   return q;
 }
+function forall(f, x){
+  let a, i;
+  a=true;
+  i=0;
+  const l=length(x);
+  while(a&&i<l)
+    if(f(x[i]))i=i+1;
+    else a=false;
+  return a;
+}
 function sortInPlace(arr){
   mapInPlace_1((t) => t[0], mapiInPlace((_1, _2) =>[_2, _1], arr).sort(Compare));
 }
@@ -8313,16 +8352,6 @@ function foldBack(f, arr, zero){
   const len=arr.length;
   for(let i=1, _1=len;i<=_1;i++)acc=f(arr[len-i], acc);
   return acc;
-}
-function forall(f, x){
-  let a, i;
-  a=true;
-  i=0;
-  const l=length(x);
-  while(a&&i<l)
-    if(f(x[i]))i=i+1;
-    else a=false;
-  return a;
 }
 function create(size, value){
   const r=new Array(size);
@@ -11754,13 +11783,6 @@ function groupBy(f, a){
   mapInPlace_1((k_1) =>[k_1, d.Item(k_1)], keys);
   return keys;
 }
-function mapInPlace_1(f, arr){
-  for(let i=0, _1=arr.length-1;i<=_1;i++)arr[i]=f(arr[i]);
-}
-function mapiInPlace(f, arr){
-  for(let i=0, _1=arr.length-1;i<=_1;i++)arr[i]=f(i, arr[i]);
-  return arr;
-}
 function arrContains(item, arr){
   let c, i;
   c=true;
@@ -11770,6 +11792,13 @@ function arrContains(item, arr){
     if(Equals(arr[i], item))c=false;
     else i=i+1;
   return!c;
+}
+function mapInPlace_1(f, arr){
+  for(let i=0, _1=arr.length-1;i<=_1;i++)arr[i]=f(arr[i]);
+}
+function mapiInPlace(f, arr){
+  for(let i=0, _1=arr.length-1;i<=_1;i++)arr[i]=f(i, arr[i]);
+  return arr;
 }
 function New_64(participantId){
   return{participantId:participantId};
@@ -12241,6 +12270,12 @@ function ElemDoc(Item){
 }
 class View { }
 class Exception extends Object_1 { }
+function isSupported(kind){
+  return arrContains(kind, ["Heading", "Label", "TextInput", "Row", "Column", "Divider", "Dropdown", "SelectBox", "DataGrid", "Button", "AppLoader", "ColorPicker", "DatePicker", "TimePicker", "Pagination", "AutoComplete", "Rolling", "Tree", "ContextMenu"]);
+}
+function isContainer(kind){
+  return kind=="Row"||kind=="Column";
+}
 let _c_5=Lazy((_i) => class $StartupCode_Templates {
   static {
     _c_5=_i(this);

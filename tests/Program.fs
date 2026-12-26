@@ -251,6 +251,22 @@ let tests =
             let invalidResult = DynamicRenderer.TryRender invalidPayload
             Expect.isNone invalidResult "TryRender should return None for other schemas"
 
+        testCase "DYN-T-534B: static Canvas accepts legacy documents and literal transcript words" <| fun _ ->
+            for payload in
+                [ """{"schema":"fskynet-sdui","ui":[{"type":"Column","children":[{"type":"Heading","text":"argu msg: and replied msg: are literal text"},{"type":"TextInput","id":"echo-input"}]}]}"""
+                  """{"schema":"fskynet-sdui","sdui":"[{\"type\":\"Heading\",\"text\":\"legacy string\"}]"}""" ] do
+                Expect.isSome (DynamicRenderer.TryRender payload) "Valid documents must remain eligible for rendering"
+
+        testCase "DYN-T-534C: ordinary and unsupported documents remain literal JSON" <| fun _ ->
+            for payload in
+                [ """{"message":"ordinary JSON"}"""
+                  """{"schema":"fskynet-sdui"}"""
+                  """{"schema":"fskynet-sdui","ui":[{"type":"UnknownWidget"}]}"""
+                  """{"schema":"fskynet-sdui","ui":[{"type":"Row","children":null}]}"""
+                  """{"schema":"fskynet-sdui","protocol":"unknown.v1","ui":[]}"""
+                  """{"schema":"fskynet-sdui","ui":[""" ] do
+                Expect.isNone (DynamicRenderer.TryRender payload) "No unsupported message may be consumed by a blank/error Canvas"
+
         testCase "DYN-T-534: Canvas renderer should render reply but ignore outbound" <| fun _ ->
             let payload = "{\"schema\":\"fskynet-sdui\",\"ui\":[]}"
             let outbound = "argu msg: " + payload

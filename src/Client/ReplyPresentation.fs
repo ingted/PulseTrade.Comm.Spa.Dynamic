@@ -12,10 +12,7 @@ open WebSharper.UI.Html
 [<JavaScript; RequireQualifiedAccess>]
 module ReplyPresentation =
     let extractReplyPayload (rawContent: string) =
-        let value = if isNull rawContent then "" else rawContent.Trim()
-        let marker = "replied msg:"
-        let index = value.IndexOf(marker)
-        if index >= 0 then value.Substring(index + marker.Length).Trim() else value
+        DynamicRenderer.replyPayload rawContent |> Option.defaultValue ""
 
     let tryStaticCanvasPayload rawContent =
         let content = extractReplyPayload rawContent
