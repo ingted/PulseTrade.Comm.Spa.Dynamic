@@ -46,6 +46,43 @@ module DynamicRenderer =
                 if jsonStr.Contains("\"schema\":\"fskynet-sdui\"") then Some "fskynet-sdui" else None
         with _ -> None
 
+    /// Recognize the static Canvas dialect before claiming a message. Unknown
+    /// documents must remain readable JSON, rather than mounting an empty canvas.
+    let tryCanvasNodes (payload: obj) =
+        let supported =
+            [| "Heading"; "Label"; "TextInput"; "Row"; "Column"; "Divider"
+               "Dropdown"; "SelectBox"; "DataGrid"; "Button"; "AppLoader"
+               "ColorPicker"; "DatePicker"; "TimePicker"; "Pagination"
+               "AutoComplete"; "Rolling"; "Tree"; "ContextMenu" |]
+        let rec validNode node =
+            let kind = getText "type" "" node
+            Array.contains kind supported
+            && (if kind="Row" || kind="Column" then
+                    match tryGet<obj> "children" node with
+                    | Some children when JS.Global?Array?isArray(children) ->
+                        (As<obj array> children) |> Array.forall validNode
+                    | _ -> false
+                else true)
+        try
+            tryGet<obj> "ui" payload
+            |> Option.orElseWith (fun () -> tryGet<obj> "sdui" payload)
+            |> Option.bind (fun raw ->
+                let unwrapped = unwrapFCell raw
+                let value = if JS.TypeOf unwrapped = JS.Kind.String then JSON.Parse (As<string> unwrapped) else unwrapped
+                let nodes = if JS.Global?Array?isArray(value) then As<obj array> value else [| value |]
+                if nodes |> Array.forall validNode then Some nodes else None)
+        with _ -> None
+
+    let tryStaticCanvas (content: string) =
+        try
+            let payload = JSON.Parse content
+            let protocol = getText "protocol" "" payload
+            if getText "schema" "" payload = "fskynet-sdui"
+               && protocol <> "sdui-runtime.v1" && protocol <> "sdui-runtime.v2"
+               && (tryCanvasNodes payload |> Option.isSome) then Some payload
+            else None
+        with _ -> None
+
     let rec renderNode (obj: obj) (payloadObj: obj) : Doc =
         if JS.TypeOf obj = JS.Kind.Undefined || obj = null then Doc.Empty
         else
@@ -184,18 +221,12 @@ module DynamicRenderer =
     let createSduiCanvasBody (jsonStr: string) =
         try
             let payloadObj = JSON.Parse jsonStr
-            let sduiNode =
-                tryGet<obj> "ui" payloadObj
-                |> Option.orElseWith (fun () -> tryGet<obj> "sdui" payloadObj)
+            let sduiNode = tryCanvasNodes payloadObj
 
             match sduiNode with
             | None ->
                 E "div" [ attr.``class`` "sdui-canvas-error" ] [ text "SDUI Canvas has no ui or sdui document." ]
-            | Some rawNode ->
-                let unwrapped = unwrapFCell rawNode
-                let items =
-                    if JS.Global?Array?isArray(unwrapped) then As<obj array> unwrapped else [| unwrapped |]
-
+            | Some items ->
                 items
                 |> Array.map (fun item -> renderNode item payloadObj)
                 |> Array.toList
@@ -299,8 +330,8 @@ module DynamicRenderer =
         if outboundOnly then
             None
         else
-            match tryGetSchema content with
-            | Some "fskynet-sdui" ->
+            match tryStaticCanvas content with
+            | Some _ ->
                 if IsClient then JS.Global?console?log("Schema is fskynet-sdui, rendering canvas!")
                 if IsClient then
                     Some (createSduiCanvas content)

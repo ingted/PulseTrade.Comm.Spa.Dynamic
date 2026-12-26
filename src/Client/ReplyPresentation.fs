@@ -21,28 +21,12 @@ module ReplyPresentation =
         let content = extractReplyPayload rawContent
 
         try
-            let payload = JSON.Parse content
-            let schema = DynamicRenderer.tryGet<string> "schema" payload |> Option.defaultValue ""
-            let protocol = DynamicRenderer.tryGet<string> "protocol" payload |> Option.defaultValue ""
-            let hasDocument =
-                DynamicRenderer.tryGet<obj> "ui" payload |> Option.isSome
-                || DynamicRenderer.tryGet<obj> "sdui" payload |> Option.isSome
-
-            if schema = "fskynet-sdui"
-               && protocol <> "sdui-runtime.v1"
-               && protocol <> "sdui-runtime.v2"
-               && hasDocument then
-                Some(content, payload)
-            else None
+            DynamicRenderer.tryStaticCanvas content |> Option.map (fun payload -> content,payload)
         with _ -> None
 
     let staticCanvasSummary (payload: obj) =
         let nodes =
-            DynamicRenderer.tryGet<obj> "ui" payload
-            |> Option.orElseWith (fun () -> DynamicRenderer.tryGet<obj> "sdui" payload)
-            |> Option.map DynamicRenderer.unwrapFCell
-            |> Option.map (fun value ->
-                if JS.Global?Array?isArray(value) then As<obj array> value else [| value |])
+            DynamicRenderer.tryCanvasNodes payload
             |> Option.defaultValue [||]
 
         let title =

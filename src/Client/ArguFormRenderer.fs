@@ -940,7 +940,10 @@ module ArguFormRenderer =
         formButton.SetAttribute("aria-pressed", "true")
         plain.AddEventListener("click", fun () -> context.setComposerMode(box "plain"))
         formButton.AddEventListener("click", fun () -> context.setComposerMode(box "form"))
-        append group [| plain :> Node; formButton :> Node |] |> ignore
+        if context.shape="actor-dynamic" then
+            append group [| plain :> Node; formButton :> Node |] |> ignore
+        else
+            group.AppendChild formButton |> ignore
         group
 
     let renderSchemaIntoRoot (root: Element) (context: AppendInputContextDto) typeName document (schema: ArguFormSchemaDto) =
